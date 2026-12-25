@@ -9,6 +9,7 @@
 ![Windows 11](https://img.shields.io/badge/Windows%2011-x64-257de0)
 ![.NET 10](https://img.shields.io/badge/.NET-10-6a4ce2)
 ![Version 0.5.0](https://img.shields.io/badge/version-0.5.0-e76624)
+![MIT license](https://img.shields.io/badge/license-MIT-0a9a4a)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/apps-dark.png">
@@ -193,3 +194,9 @@ You need [Inno Setup](https://jrsoftware.org/isinfo.php) and the [GitHub CLI](ht
    ```powershell
    gh release create v0.5.0 (Get-Item dist\*-Setup.exe, dist\*.sha256) --title "NetTurnstile 0.5.0" --generate-notes
    ```
+
+## License
+
+NetTurnstile is released under the [MIT License](LICENSE).
+
+The country list comes from [ip-location-db](https://github.com/sapics/ip-location-db) and is in the public domain. The installer also contains the .NET runtime, which Microsoft publishes under the MIT License.
