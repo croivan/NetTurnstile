@@ -10,6 +10,7 @@
 ![.NET 10](https://img.shields.io/badge/.NET-10-6a4ce2)
 ![Version 0.7.0](https://img.shields.io/badge/version-0.7.0-e76624)
 ![MIT license](https://img.shields.io/badge/license-MIT-0a9a4a)
+[![CI](https://github.com/croivan/NetTurnstile/actions/workflows/ci.yml/badge.svg)](https://github.com/croivan/NetTurnstile/actions/workflows/ci.yml)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/apps-dark.png">
@@ -193,7 +194,7 @@ After changing the interface, refresh the screenshots with `node docs/screenshot
 
 ## Testing
 
-The unit tests need only the .NET 10 SDK. They cover the logic that needs no window and no firewall: totals and rates, the change of day, usage and connection history, the country list, the text of firewall rules and which addresses are refused.
+The unit tests need only the .NET 10 SDK. They cover the logic that needs no window and no firewall: totals and rates, the change of day, usage and connection history, the country list, the text of firewall rules and which addresses are refused. They run on every push and pull request.
 
 ```powershell
 dotnet test tests/NetTurnstile.Tests
@@ -211,21 +212,19 @@ The elevated suites take about ten minutes. They stop a running NetTurnstile and
 
 ## Making a release
 
-You need [Inno Setup](https://jrsoftware.org/isinfo.php) and the [GitHub CLI](https://cli.github.com/).
-
 1. Set the new `<Version>` in `NetTurnstile.csproj` and the version badge at the top of this page, then commit and push.
-2. Build the installer. This also downloads the current country list and packs it in. The result ends up in `dist`, next to a `.sha256` file:
+2. Push a tag: the version with a `v` in front, because that is what installed copies compare their own version with.
 
    ```powershell
-   .\installer\build.ps1
+   git tag v0.7.0
+   git push origin v0.7.0
    ```
 
-3. Install it over your own copy and check that it starts.
-4. Publish it. This creates the tag and the release page. The tag has to be the version with a `v` in front, because that is what installed copies compare their own version with:
+   GitHub then runs the tests, builds Setup with the country list of that day packed in, and puts it with its `.sha256` file into a draft release.
+3. Download Setup from the draft, install it over your own copy and check that it starts.
+4. Publish the draft on the [releases page](https://github.com/croivan/NetTurnstile/releases).
 
-   ```powershell
-   gh release create v0.7.0 (Get-Item dist\*-Setup.exe, dist\*.sha256) --title "NetTurnstile 0.7.0" --generate-notes
-   ```
+To build Setup on your own PC instead, install [Inno Setup](https://jrsoftware.org/isinfo.php) and run `.\installer\build.ps1`. The result ends up in `dist`.
 
 ## License
 

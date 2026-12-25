@@ -1,0 +1,59 @@
+name: Release
+
+# Pushing a tag like v1.2.3 builds Setup and puts it into a draft release, which is then published by hand.
+# Started by hand from the Actions page, it only builds Setup and keeps it as an artifact of the run.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write # to create the draft release
+
+jobs:
+  setup:
+    name: Build Setup
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # Installed copies compare their own version with the tag of the newest release.
+      - name: The tag has to be the version with a v in front
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content NetTurnstile.csproj)).Project.PropertyGroup.Version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "The tag is $env:GITHUB_REF_NAME, but NetTurnstile.csproj says version $version." }
+
+      - name: Unit tests
+        run: dotnet test tests/NetTurnstile.Tests
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $there = (Get-Command ISCC.exe -ErrorAction SilentlyContinue) -or (Test-Path "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe") -or (Test-Path "$env:ProgramFiles\Inno Setup *\ISCC.exe")
+          if (-not $there) { choco install innosetup --no-progress -y }
+
+      - name: Build Setup
+        shell: pwsh
+        run: .\installer\build.ps1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: NetTurnstile-Setup
+          path: dist/NetTurnstile-*-Setup.exe*
+          if-no-files-found: error
+
+      - name: Draft release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          gh release create $env:GITHUB_REF_NAME (Get-Item dist\NetTurnstile-*-Setup.exe*) --draft --title "NetTurnstile $version" --generate-notes
+          if ($LASTEXITCODE) { throw 'The draft release could not be created.' }

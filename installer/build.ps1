@@ -22,8 +22,9 @@ $app = "$dist\app"
 if (-not $Iscc) {
     $Iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
     if (-not $Iscc) {
-        $Iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe" |
-            Where-Object { Test-Path $_ } | Select-Object -First 1
+        # Wherever Inno Setup 6 or 7 puts itself; the newest one found.
+        $Iscc = Get-Item "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", "$env:ProgramFiles\Inno Setup *\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue |
+            Sort-Object { $_.Directory.Name } | Select-Object -Last 1 -ExpandProperty FullName
     }
 }
 if (-not $Iscc -or -not (Test-Path $Iscc)) { throw 'Inno Setup was not found. Install it, or pass -Iscc <path to ISCC.exe>.' }
