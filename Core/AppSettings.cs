@@ -15,6 +15,9 @@ public sealed record AppSettings
     public double MonthlyLimitGb { get; init; } // 0 = no limit
     public int KeepDays { get; init; } = 90; // 0 = forever
 
+    /// <summary>Remember which servers each app connected to.</summary>
+    public bool KeepConnections { get; init; } = true;
+
     /// <summary>The last limit warning shown, as "2026-12:80", so each level is announced once a month.</summary>
     public string LimitAlert { get; init; } = "";
 

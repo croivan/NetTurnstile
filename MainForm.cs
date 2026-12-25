@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
@@ -34,7 +35,7 @@ public sealed class MainForm : Form
     public MainForm(bool startInTray)
     {
         this.startInTray = startInTray;
-        monitor = new TrafficMonitor(resolver, new UsageStore(DataDir), DataDir) { Locate = ip => countries?.Find(ip) };
+        monitor = new TrafficMonitor(resolver, new UsageStore(DataDir), DataDir) { Locate = ip => countries?.Find(ip), KeepConnections = settings.KeepConnections };
         Text = "NetTurnstile";
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         MinimumSize = new Size(720, 480);
@@ -93,6 +94,7 @@ public sealed class MainForm : Form
         tray.Visible = false;
         source.Dispose();
         monitor.Save();
+        monitor.SaveConnections();
     }
 
     public void Quit() { exiting = true; Close(); }
@@ -170,6 +172,7 @@ public sealed class MainForm : Form
         if (ticks % 5 == 0) _ = EndTimedBlocks();
         if (ticks % 600 == 20 && settings.CheckUpdates && UpdateCheckDue) _ = CheckForUpdateQuietly();
         if (ticks % 30 == 0) { monitor.Save(); WarnAboutLimit(); }
+        if (ticks % 300 == 0) monitor.SaveConnections();
         if (ticks % 10 == 0) Announce();
         if (ticks % 3600 == 0) monitor.Prune(settings.KeepDays);
         var (down, up) = monitor.Speed;
@@ -341,6 +344,7 @@ public sealed class MainForm : Form
                 finally { await SendSettings(); } // puts a switch back if the change failed
                 break;
             case "history": SendHistory(value.GetInt32()); break;
+            case "connHistory": await SendConnections(Field("id"), Field("period")); break;
             case "copy": var text = Arg(); if (text.Length is > 0 and <= 4096) { Clipboard.SetText(text); Note("Copied"); } break;
             case "reveal":
                 var where = monitor.Find(Arg())?.Path;
@@ -348,9 +352,10 @@ public sealed class MainForm : Form
                 Explorer($"/select,\"{where}\""); break;
             case "openData": Explorer($"\"{DataDir}\""); break;
             case "exportCsv": ExportCsv(); break;
-            case "clearHistory": monitor.ClearHistory(); monitor.Save(); SendData(); Note("Usage history deleted"); break;
+            case "clearHistory": monitor.ClearHistory(); monitor.Save(); SendData(); Note("History deleted"); break;
             case "resetSettings":
                 settings = new AppSettings { Window = settings.Window, UpdateChecked = settings.UpdateChecked, UpdateSeen = settings.UpdateSeen, UpdateNotified = settings.UpdateNotified };
+                monitor.KeepConnections = settings.KeepConnections;
                 settings.Save(DataDir); ApplyTheme(); await SendSettings(); Note("Default settings restored"); break;
         }
     }
@@ -420,6 +425,16 @@ public sealed class MainForm : Form
     async Task Change(string key, JsonElement to)
     {
         if (key == "autostart") { var on = to.GetBoolean(); await Task.Run(() => Autostart.Set(on)); return; }
+        if (key == "keepConnections")
+        {
+            // Switching it off also removes what was saved; a list of visited servers shouldn't outlive the choice not to keep one.
+            var keep = monitor.KeepConnections = to.GetBoolean();
+            if (!keep) await Task.Run(monitor.ClearConnections);
+            settings = settings with { KeepConnections = keep };
+            settings.Save(DataDir);
+            if (!keep) Note("Connection history turned off and deleted");
+            return;
+        }
         settings = key switch
         {
             "theme" when to.GetString() is "system" or "light" or "dark" => settings with { Theme = to.GetString()! },
@@ -447,7 +462,7 @@ public sealed class MainForm : Form
         {
             type = "settings", theme = settings.Theme, closeToTray = settings.CloseToTray, notifyNew = settings.NotifyNew, bits = settings.Bits,
             compact = settings.Compact, sortKey = settings.SortKey, sortDesc = settings.SortDesc, chartRange = settings.ChartRange,
-            monthlyLimitGb = settings.MonthlyLimitGb, keepDays = settings.KeepDays, autostart, dataDir = DataDir,
+            monthlyLimitGb = settings.MonthlyLimitGb, keepDays = settings.KeepDays, keepConnections = settings.KeepConnections, autostart, dataDir = DataDir,
             countryData = countries?.Date.ToString("yyyy-MM-dd"),
             checkUpdates = settings.CheckUpdates, update = NewVersion, updateChecked = settings.UpdateChecked?.ToString("o"),
             version = Application.ProductVersion.Split('+')[0],
@@ -475,6 +490,25 @@ public sealed class MainForm : Form
                 icon = iconsSent.Contains(a.Key) ? null : IconOnce(a.Key, a.Value),
             }),
             month = new { down = monthDown, up = monthUp, limit = settings.MonthlyLimitGb * 1e9 },
+        });
+    }
+
+    const int ServersShown = 1000;
+
+    /// <summary>The servers one app talked to. The period is "today", "yesterday", "7" or "30" days.</summary>
+    async Task SendConnections(string id, string period)
+    {
+        var (skip, days) = period switch { "yesterday" => (1, 1), "7" => (0, 7), "30" => (0, 30), _ => (0, 1) };
+        var seen = await Task.Run(() => monitor.Connections(id, skip, days));
+        var geo = countries;
+        Send(new
+        {
+            type = "connHistory", id, period, count = seen.Count,
+            list = seen.OrderByDescending(s => s.Down + s.Up).Take(ServersShown).Select(s => new
+            {
+                host = s.Host, ip = s.Ip, ports = s.Ports, down = s.Down, up = s.Up, first = s.First, last = s.Last, hours = s.Hours,
+                country = geo != null && IPAddress.TryParse(s.Ip, out var ip) ? geo.Find(ip) : null,
+            }),
         });
     }
 

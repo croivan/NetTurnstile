@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using System.Text.Json;
 
 namespace NetTurnstile.Core;
 
@@ -10,56 +9,43 @@ public sealed record DayTotal(DateOnly Date, long Down, long Up);
 
 public sealed record UsageReport(IReadOnlyList<DayTotal> Days, IReadOnlyDictionary<string, Usage> Apps);
 
+/// <summary>
+/// What one app exchanged with one server during a day. Host is the server's name, or its address when no name is known.
+/// An empty Host holds the leftovers of an app that talked to very many addresses.
+/// A port carries 65536 on top of its number for UDP. First and Last are Unix seconds. Hours has one bit per local hour with traffic.
+/// </summary>
+public sealed record Seen(string Host, string Ip, int[] Ports, long Down, long Up, long First, long Last, int Hours);
+
 /// <summary>Keeps one small file per day. Use it from one thread.</summary>
 public sealed class UsageStore(string dir)
 {
-    const string Prefix = "usage-", DateFormat = "yyyy-MM-dd";
     static readonly IReadOnlyDictionary<string, Usage> Nothing = new Dictionary<string, Usage>();
+    readonly DayFiles<Dictionary<string, Usage>> files = new(dir, "usage-");
 
     // A day that has ended never changes, so it is read once.
     readonly Dictionary<DateOnly, IReadOnlyDictionary<string, Usage>> ended = [];
 
-    string FileFor(DateOnly day) => Path.Combine(dir, Prefix + day.ToString(DateFormat, CultureInfo.InvariantCulture) + ".json");
-
     public IReadOnlyDictionary<string, Usage> Read(DateOnly day, bool hasEnded)
     {
         if (hasEnded && ended.TryGetValue(day, out var known)) return known;
-        var usage = Nothing;
-        var file = FileFor(day);
-        if (File.Exists(file))
-            try { usage = JsonSerializer.Deserialize<Dictionary<string, Usage>>(File.ReadAllText(file)) ?? Nothing; }
-            catch (JsonException) { File.Move(file, file + ".invalid", true); }
+        IReadOnlyDictionary<string, Usage> usage = files.Read(day) ?? Nothing;
         if (hasEnded) ended[day] = usage;
         return usage;
     }
 
-    public void Write(DateOnly day, IReadOnlyDictionary<string, Usage> usage)
+    public void Write(DateOnly day, Dictionary<string, Usage> usage)
     {
-        Directory.CreateDirectory(dir);
-        var file = FileFor(day);
-        File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(usage));
-        File.Move(file + ".tmp", file, true);
+        files.Write(day, usage);
         ended.Remove(day);
     }
 
     /// <summary>Every day that has a file, oldest first.</summary>
-    public List<DateOnly> Days()
-    {
-        var days = new List<DateOnly>();
-        if (!Directory.Exists(dir)) return days;
-        foreach (var file in Directory.EnumerateFiles(dir, Prefix + "*.json"))
-            if (DateOnly.TryParseExact(Path.GetFileNameWithoutExtension(file)[Prefix.Length..], DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
-                days.Add(day);
-        days.Sort();
-        return days;
-    }
+    public List<DateOnly> Days() => files.Days();
 
     public int Delete(Func<DateOnly, bool> which)
     {
-        var gone = Days().Where(which).ToList();
-        foreach (var day in gone) File.Delete(FileFor(day));
         ended.Clear();
-        return gone.Count;
+        return files.Delete(which);
     }
 
     /// <summary>One row per app per day. Returns the number of rows written.</summary>
@@ -71,7 +57,7 @@ public sealed class UsageStore(string dir)
         foreach (var (day, apps) in days)
             foreach (var u in apps.Values.OrderByDescending(u => u.Down + u.Up))
             {
-                csv.WriteLine(string.Join(',', day.ToString(DateFormat, CultureInfo.InvariantCulture), Cell(u.Name), Cell(u.Path),
+                csv.WriteLine(string.Join(',', day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Cell(u.Name), Cell(u.Path),
                     u.Down.ToString(CultureInfo.InvariantCulture), u.Up.ToString(CultureInfo.InvariantCulture), (u.Down + u.Up).ToString(CultureInfo.InvariantCulture)));
                 rows++;
             }

@@ -70,15 +70,32 @@ const history = n => {
     month: { down: 61e9, up: 23e9, limit: 100e9 } };
 };
 
+// What the browser talked to this week. Times are counted back from the moment the pictures are taken.
+const nowS = Math.floor(Date.now() / 1000), TCP = 443, QUIC = 443 + 0x10000;
+const bits = (...hours) => hours.reduce((m, h) => m | 1 << h, 0), span = (a, b) => bits(...Array.from({ length: b - a }, (_, i) => a + i));
+const server = (host, ip, country, ports, down, up, hours, minutesAgo) => ({ host, ip, country, ports, down, up, hours, first: nowS - 6 * 86400, last: nowS - minutesAgo * 60 });
+const servers = [
+  server('video.example.com', '203.0.113.24', 'NL', [QUIC, TCP], 9.6e9, 210 * MB, span(19, 24), 2),
+  server('images.example.net', '198.51.100.7', 'US', [TCP], 1.9e9, 64 * MB, span(8, 23), 4),
+  server('news.example.org', '198.51.100.41', 'US', [TCP, QUIC], 840 * MB, 31 * MB, span(7, 10) | span(12, 14) | span(20, 23), 26),
+  server('mail.example.com', '203.0.113.80', 'IE', [TCP, 993], 410 * MB, 96 * MB, span(8, 18), 11),
+  server('cdn.example.net', '2001:db8:42::1a', 'DE', [TCP], 388 * MB, 9 * MB, span(8, 24), 3),
+  server('shop.example.org', '192.0.2.61', 'SE', [TCP], 122 * MB, 14 * MB, bits(13, 20, 21), 190),
+  server('maps.example.com', '192.0.2.140', 'FR', [QUIC], 96 * MB, 6 * MB, bits(9, 17, 18), 1500),
+  server('sync.example.net', '203.0.113.5', 'US', [TCP], 14 * MB, 71 * MB, span(0, 24), 1),
+  server('192.0.2.200', '192.0.2.200', 'SG', [8443], 3 * MB, 0.4 * MB, bits(3), 2950),
+];
+
 const messages = [
   { type: 'settings', theme: 'system', closeToTray: true, notifyNew: true, bits: false, autostart: true, compact: false, sortKey: 'today', sortDesc: true, chartRange: 300,
-    monthlyLimitGb: 100, keepDays: 90, dataDir: 'C:\\Users\\you\\AppData\\Local\\NetTurnstile', countryData: '2026-01-12', checkUpdates: true, update: null, updateChecked: '2026-01-15T09:30:00Z', version: readFileSync('NetTurnstile.csproj', 'utf8').match(/<Version>(.+?)</)[1] },
+    monthlyLimitGb: 100, keepDays: 90, keepConnections: true, dataDir: 'C:\\Users\\you\\AppData\\Local\\NetTurnstile', countryData: '2026-01-12', checkUpdates: true, update: null, updateChecked: '2026-01-15T09:30:00Z', version: readFileSync('NetTurnstile.csproj', 'utf8').match(/<Version>(.+?)</)[1] },
   { type: 'data', apps, chart, full: true, expanded: null, conns: null },
   { type: 'rules', rules },
 ];
 const stub = `<script>{const l=[];const w={addEventListener:(_,f)=>l.push(f),postMessage:m=>{
   if(m.cmd==='ready')setTimeout(()=>${JSON.stringify(messages)}.forEach(data=>l.forEach(f=>f({data}))));
   if(m.cmd==='history')setTimeout(()=>l.forEach(f=>f({data:${JSON.stringify(Object.fromEntries([7, 30, 90].map(n => [n, history(n)])))}[m.value]})));
+  if(m.cmd==='connHistory')setTimeout(()=>l.forEach(f=>f({data:{type:'connHistory',id:m.value.id,period:m.value.period,count:${servers.length},list:${JSON.stringify(servers)}}})));
   if(m.cmd==='view')setTimeout(()=>l.forEach(f=>f({data:${JSON.stringify({ type: 'data', apps, chart, full: true, expanded: null, conns: null, countries })}})));
   if(m.cmd==='expand')setTimeout(()=>l.forEach(f=>f({data:${JSON.stringify({ type: 'data', apps, chart, full: true, expanded: 'Web Browser', conns })}})))}};
   window.chrome??={};Object.defineProperty(window.chrome,'webview',{value:w})}</script>`;
@@ -87,6 +104,7 @@ const shots = {
   apps: `document.querySelector('tr.app').click()`,
   countries: `document.querySelector('#view [data-v="countries"]').click()`,
   usage: `document.getElementById('tUsage').click();document.querySelector('#period [data-v="30"]').click()`,
+  history: `document.getElementById('tUsage').click();setTimeout(()=>{document.querySelector('#histRows tr').click();document.querySelector('#aPeriod [data-v="7"]').click();document.activeElement.blur()},50)`,
   blocked: `document.getElementById('tRules').click()`,
   settings: `document.getElementById('tSet').click()`,
 };

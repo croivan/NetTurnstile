@@ -112,6 +112,16 @@ dialog label{display:flex;align-items:center;gap:10px;margin:0 0 16px}dialog sel
 .hist .plot{height:190px}
 .hist .days{max-height:230px;overflow:auto}
 #histApps th,#histDays th{position:static}
+.w-land{width:150px}.w-hours{width:158px}.w-last{width:150px}.w-more{width:52px}
+.hours{display:inline-flex;gap:1px;vertical-align:middle}
+.hours i{width:4px;height:12px;border-radius:1px;background:var(--grid)}
+.hours i.on{background:var(--ink2)}
+.hours i:nth-child(6n+1):not(:first-child){margin-left:3px}
+#aWho b{font-weight:600;flex:none;max-width:60%}
+#aSum{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:1000px){.c-hours{display:none}}
+#aq{width:200px}
+@media (max-width:860px){.c-part,#aSum{display:none}#aWho b{max-width:100%}#aq{width:130px}}
 
 /* settings */
 .set{padding:4px 20px 16px;max-width:780px}
@@ -188,14 +198,38 @@ dialog label{display:flex;align-items:center;gap:10px;margin:0 0 16px}dialog sel
 </section>
 
 <section class="panel" id="pUsage" hidden>
-  <div class="bar">
+  <div class="bar" id="uBar">
     <div class="seg" id="period" role="group" aria-label="Period">
       <button data-v="7">7 days</button><button data-v="30">30 days</button><button data-v="90">90 days</button>
     </div>
-    <span class="sub grow">Counted while NetTurnstile is running.</span>
+    <span class="sub grow">Counted while NetTurnstile is running. Select an app to see what it connected to.</span>
     <button id="export">Export CSV…</button>
   </div>
-  <div class="scroll">
+  <div class="bar" id="aBar" hidden>
+    <button id="aBack" title="Back to all apps (Esc)">← Usage</button>
+    <div class="who grow" id="aWho"><span class="ph"></span><b class="nm" id="aName"></b><span class="sub" id="aSum"></span></div>
+    <input type="search" id="aq" placeholder="Search servers" aria-label="Search servers">
+    <div class="seg" id="aPeriod" role="group" aria-label="Period">
+      <button data-v="today">Today</button><button data-v="yesterday">Yesterday</button><button data-v="7">7 days</button><button data-v="30">30 days</button>
+    </div>
+  </div>
+  <div class="card list" id="aCard" hidden>
+    <table id="seen">
+      <thead><tr>
+        <th data-k="name" data-text="1"><button>Server<i></i></button></th>
+        <th class="w-land" data-k="land" data-text="1"><button>Country<i></i></button></th>
+        <th class="n w-num c-part" data-k="down"><button>Download<i></i></button></th>
+        <th class="n w-num c-part" data-k="up"><button>Upload<i></i></button></th>
+        <th class="n w-num" data-k="total"><button>Total<i></i></button></th>
+        <th class="w-hours c-hours"><span title="Hours of the day with traffic, from midnight to midnight">Hours</span></th>
+        <th class="n w-last" data-k="last"><button>Last seen<i></i></button></th>
+        <th class="w-more"><span>&nbsp;</span></th>
+      </tr></thead>
+      <tbody id="seenRows"></tbody>
+    </table>
+    <div class="empty" id="noSeen" hidden></div>
+  </div>
+  <div class="scroll" id="uScroll">
     <div class="tiles">
       <div class="card tile"><small>Total</small><b id="hTotal">–</b></div>
       <div class="card tile"><small><span class="box c-down"></span>Download</small><b id="hDown">–</b></div>
@@ -261,10 +295,11 @@ dialog label{display:flex;align-items:center;gap:10px;margin:0 0 16px}dialog sel
     <div class="row"><label for="s_checkUpdates"><b>Check for new versions</b><span class="sub">Once a day, NetTurnstile asks GitHub for the number of the newest version. It doesn’t download or install anything.</span></label><input type="checkbox" class="sw" id="s_checkUpdates"></div>
     <div class="row"><div><b>Version</b><span class="sub" id="verInfo"></span></div><button class="upd" id="getUpdate" title="Opens the download page in your browser" hidden>Get the new version</button><button id="checkUpdate">Check now</button></div>
     <h3>Data</h3>
-    <div class="row"><label for="s_keepDays"><b>Keep usage history</b><span class="sub">Older days are deleted automatically.</span></label><select id="s_keepDays"><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option><option value="0">Forever</option></select></div>
+    <div class="row"><label for="s_keepConnections"><b>Connection history</b><span class="sub">Remembers which servers each app connected to, including the sites your browser opens. It stays on this PC.</span></label><input type="checkbox" class="sw" id="s_keepConnections"></div>
+    <div class="row"><label for="s_keepDays"><b>Keep history</b><span class="sub">Usage and connections. Older days are deleted automatically.</span></label><select id="s_keepDays"><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option><option value="0">Forever</option></select></div>
     <div class="row"><div><b>Data folder</b><span class="sub" id="dataDir"></span></div><button id="openData">Open folder</button></div>
-    <div class="row"><div><b>Delete usage history</b><span class="sub">Removes every saved day, including today. Blocks are not affected.</span></div><button id="clearHistory" class="danger">Delete…</button></div>
-    <div class="row"><div><b>Restore default settings</b><span class="sub">Blocks, usage history and starting with Windows stay as they are.</span></div><button id="resetSettings">Restore…</button></div>
+    <div class="row"><div><b>Delete history</b><span class="sub">Removes every saved day of usage and connections, including today. Blocks are not affected.</span></div><button id="clearHistory" class="danger">Delete…</button></div>
+    <div class="row"><div><b>Restore default settings</b><span class="sub">Blocks, history and starting with Windows stay as they are.</span></div><button id="resetSettings">Restore…</button></div>
     <p id="ver"></p>
   </div></div>
 </section>
@@ -288,6 +323,7 @@ const st = {
   sort: { key: 'today', desc: true }, ruleSort: { key: 'name', desc: false }, histSort: { key: 'total', desc: true },
   hist: null, days: 7, histView: 'chart', hoverDay: null, cfg: null,
   view: 'apps', lands: [], landSort: { key: 'conns', desc: true }, updatingGeo: false, checkingUpdate: false,
+  seen: null, seenSort: { key: 'total', desc: true }, // seen: the app whose connection history is open
 };
 const icons = {}, rows = new Map(), conns = new Map(), landRows = new Map();
 const switches = ['autostart', 'closeToTray', 'notifyNew', 'compact', 'checkUpdates'];
@@ -403,9 +439,10 @@ window.chrome.webview.addEventListener('message', ({ data: m }) => {
     st.apps = m.apps; st.lands = m.countries || [];
     drawNow(); drawChart(); drawList();
     if (m.expanded === st.open) drawConns(m.conns || []);
-  } else if (m.type === 'rules') { st.rules = m.rules; drawRules(); drawList(); if (m.note) toast(m.note); }
+  } else if (m.type === 'rules') { st.rules = m.rules; drawRules(); drawList(); drawSeen(true); if (m.note) toast(m.note); }
   else if (m.type === 'settings') applySettings(m);
   else if (m.type === 'history') { m.apps.forEach(a => { if (a.icon) icons[a.id] = a.icon; }); st.hist = m; st.hoverDay = null; drawHistory(); }
+  else if (m.type === 'connHistory') gotSeen(m);
   else if (m.type === 'note' || m.type === 'error') toast(m.text);
 });
 
@@ -414,10 +451,11 @@ function applySettings(m) {
   document.body.classList.toggle('compact', m.compact);
   $('s_theme').value = m.theme; $('s_bits').value = m.bits ? 'bits' : 'bytes'; $('s_keepDays').value = m.keepDays;
   for (const k of switches) $('s_' + k).checked = m[k];
+  $('s_keepConnections').checked = m.keepConnections;
   if (document.activeElement !== $('s_limit')) $('s_limit').value = m.monthlyLimitGb || '';
   $('dataDir').textContent = m.dataDir; $('ver').textContent = 'NetTurnstile ' + m.version;
   st.updatingGeo = st.checkingUpdate = false; drawGeo(); drawUpdate();
-  paintSort(); paintRange(); drawNow(); drawChart(); drawList(true); drawHistory();
+  paintSort(); paintRange(); drawNow(); drawChart(); drawList(true); drawHistory(); drawSeen();
 }
 function drawUpdate() {
   const m = st.cfg; if (!m) return;
@@ -531,6 +569,7 @@ function appMenu(a) {
   return [
     { label: rule ? 'Unblock' : 'Block…', disabled: !!a.locked && !rule, title: a.locked, run: () => blockApp(a) },
     { label: st.open === a.id ? 'Hide connections' : 'Show connections', run: () => toggleApp(a.id) },
+    { label: 'Connection history', run: () => { show('usage'); openSeen(a, 'today'); } },
     null,
     { label: 'Open file location', disabled: !a.path, run: () => send('reveal', a.id) },
     { label: 'Copy path', disabled: !a.path, run: () => send('copy', a.path) },
@@ -689,12 +728,12 @@ const askHistory = () => send('history', st.days);
 segmented('period', () => st.days, v => { st.days = +v; askHistory(); });
 segmented('histView', () => st.histView, v => { st.histView = v; drawHistory(); });
 sortable('histApps', st.histSort, () => drawHistory());
-setInterval(() => { if (st.tab === 'usage' && !document.hidden) askHistory(); }, 30000);
+setInterval(() => { if (st.tab === 'usage' && !document.hidden) st.seen ? askSeen() : askHistory(); }, 30000);
 $('export').onclick = () => send('exportCsv');
 const histKeys = { name: a => a.name.toLowerCase(), down: a => a.down, up: a => a.up, total: a => a.down + a.up };
 
 function drawHistory() {
-  const h = st.hist; if (!h || st.tab !== 'usage') return;
+  const h = st.hist; if (!h || st.tab !== 'usage' || st.seen) return;
   const down = h.list.reduce((s, d) => s + d.down, 0), up = h.list.reduce((s, d) => s + d.up, 0), used = h.list.filter(d => d.down + d.up > 0).length;
   $('hTotal').textContent = size(down + up); $('hDown').textContent = size(down); $('hUp').textContent = size(up);
   $('hAvg').textContent = used ? size((down + up) / used) : '–';
@@ -717,6 +756,8 @@ function drawHistory() {
   $('histRows').replaceChildren(...list.map(a => {
     const tr = el('tr'), td = el('td'), who = el('div', 'who'), r = { ic: el('span', 'ph') }, share = el('div', 'share'), track = el('span', 'track'), fill = el('span'), part = total ? (a.down + a.up) / total : 0;
     who.append(r.ic, el('span', 'nm', a.name)); setIcon(r, a.id); td.append(who); tr.title = a.path;
+    tr.className = 'app'; tr.tabIndex = 0; tr.onclick = () => openSeen(a);
+    tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSeen(a); } };
     fill.style.width = (100 * part).toFixed(1) + '%'; track.append(fill); share.append(track, el('span', '', part >= .001 ? nf.format(100 * part) + '%' : '<0.1%'));
     const sh = el('td', 'n'); sh.append(share);
     tr.append(td, el('td', 'n', size(a.down)), el('td', 'n', size(a.up)), el('td', 'n', size(a.down + a.up)), sh); return tr;
@@ -762,6 +803,99 @@ $('hplot').onmousemove = e => {
 };
 $('hplot').onmouseleave = () => { st.hoverDay = null; if (st.hist) drawDays(); };
 
+// ---------- connection history of one app ----------
+const UDP = 0x10000;
+const seenKeys = { name: s => s.name.toLowerCase(), land: s => s.landName.toLowerCase(), down: s => s.down, up: s => s.up, total: s => s.down + s.up, last: s => s.last };
+const seenPeriods = { today: 'today', yesterday: 'yesterday', 7: 'in the last 7 days', 30: 'in the last 30 days' };
+const askSeen = () => { if (st.seen) send('connHistory', { id: st.seen.id, period: st.seen.period }); };
+const paintSeenPeriod = segmented('aPeriod', () => st.seen?.period, v => { st.seen.period = v; st.seen.list = null; drawSeen(); askSeen(); });
+sortable('seen', st.seenSort, () => drawSeen());
+/** Replaces the Usage tab with the servers one app talked to. */
+function openSeen(a, period) {
+  st.seen = { id: a.id, name: a.name, path: a.path, period: period || 'today', list: null, count: 0 };
+  $('aq').value = ''; paintSeenPeriod(); usageView(); askSeen(); $('aBack').focus();
+}
+function closeSeen() { st.seen = null; closeMenu(); usageView(); drawHistory(); }
+function usageView() {
+  const on = !!st.seen;
+  $('uBar').hidden = $('uScroll').hidden = on; $('aBar').hidden = $('aCard').hidden = !on;
+  drawSeen();
+}
+function gotSeen(m) {
+  const v = st.seen; if (!v || m.id !== v.id || m.period !== v.period) return;
+  // An entry without a name or address holds the small leftovers of an app that talked to very many addresses.
+  v.list = m.list.map(s => ({ ...s, rest: !s.host, name: s.host || 'Other servers', landName: s.host ? land(s.country) : '' }));
+  v.count = m.count; drawSeen();
+}
+function portsText(ports) {
+  const list = ports.slice(0, 3).map(p => (p & UDP ? 'UDP ' : 'TCP ') + (p & 0xffff));
+  return list.join(', ') + (ports.length > 3 ? ' and more' : '');
+}
+/** "08:00–11:00, 21:00–24:00" for the hours that have their bit set. */
+function hoursText(mask) {
+  const parts = [], hh = h => String(h).padStart(2, '0') + ':00';
+  for (let h = 0; h < 24; h++) {
+    if (!(mask >> h & 1)) continue;
+    const from = h; while (h < 23 && mask >> (h + 1) & 1) h++;
+    parts.push(`${hh(from)}–${hh(h + 1)}`);
+  }
+  return parts.join(', ');
+}
+function hourStrip(mask) {
+  const box = el('span', 'hours'), text = hoursText(mask);
+  for (let h = 0; h < 24; h++) box.append(el('i', mask >> h & 1 ? 'on' : ''));
+  box.title = text ? 'Traffic between ' + text : ''; box.setAttribute('role', 'img'); box.setAttribute('aria-label', box.title);
+  return box;
+}
+function lastSeen(t) {
+  const d = new Date(t * 1000), now = new Date(), day = d.toDateString();
+  return day === now.toDateString() ? clock.format(d) : day === new Date(now - 864e5).toDateString() ? 'Yesterday ' + clock.format(d) : dayClock.format(d);
+}
+function seenMenu(s) {
+  const rule = ruleFor('ip', s.ip), there = isCountry(s.country);
+  return [
+    { label: rule ? 'Unblock address' : 'Block address…', title: s.host !== s.ip ? `${s.ip}, the address last used for this server` : '', run: () => blockIp(s.ip) },
+    there && { label: ruleFor('country', s.country) ? `Unblock ${land(s.country)}` : `Block ${land(s.country)}…`, run: () => blockLand({ code: s.country, name: land(s.country) }) },
+    null,
+    { label: 'Copy server name', disabled: s.host === s.ip, run: () => send('copy', s.host) },
+    { label: 'Copy address', run: () => send('copy', s.ip) },
+  ].filter(x => x !== false);
+}
+function seenRow(s) {
+  const tr = el('tr'), a = el('td'), x = el('td'), hrs = el('td', 'c-hours'), last = el('td', 'n', lastSeen(s.last));
+  a.append(el('div', '', s.name), el('div', 'sub', s.rest ? 'Many small connections, grouped together' : [s.host !== s.ip && s.ip, portsText(s.ports)].filter(Boolean).join(' · ')));
+  a.title = s.rest ? '' : s.name; hrs.append(hourStrip(s.hours)); last.title = 'First seen ' + dayClock.format(new Date(s.first * 1000));
+  if (!s.rest) {
+    const acts = el('div', 'acts'), more = el('button', 'more', '⋯'); more.setAttribute('aria-label', 'More actions'); acts.append(more); x.append(acts);
+    if (ruleFor('ip', s.ip)) a.firstChild.append(' ', badge());
+    tr.tabIndex = 0; tr.oncontextmenu = e => menuFrom(e, seenMenu(s), tr); more.onclick = e => menuFrom(e, seenMenu(s), tr, more);
+  }
+  tr.append(a, el('td', '', s.landName), el('td', 'n c-part', size(s.down)), el('td', 'n c-part', size(s.up)), el('td', 'n', size(s.down + s.up)), hrs, last, x);
+  return tr;
+}
+function drawSeen(force) {
+  const v = st.seen; if (!v || st.tab !== 'usage') return;
+  $('aName').textContent = v.name; $('aWho').title = v.path;
+  const ic = $('aWho').firstElementChild;
+  if (icons[v.id] && ic.tagName !== 'IMG') { const im = el('img'); im.alt = ''; im.src = icons[v.id]; ic.replaceWith(im); }
+  else if (!icons[v.id] && ic.tagName === 'IMG') ic.replaceWith(el('span', 'ph'));
+  else if (icons[v.id] && ic.src !== icons[v.id]) ic.src = icons[v.id];
+  const q = $('aq').value.trim().toLowerCase(), all = v.list || [];
+  const list = all.filter(s => !q || s.name.toLowerCase().includes(q) || s.ip.includes(q) || s.landName.toLowerCase().includes(q))
+    .sort(compare(seenKeys[st.seenSort.key], st.seenSort.desc));
+  const servers = all.filter(s => !s.rest).length, total = all.reduce((n, s) => n + s.down + s.up, 0);
+  $('aSum').textContent = !v.list || !all.length ? '' : `${v.count > all.length ? `The ${all.length} largest of ${v.count} servers` : plural(servers, 'server', 'servers')} · ${size(total)}`;
+  $('seen').hidden = !list.length; $('noSeen').hidden = list.length > 0;
+  $('noSeen').textContent = !st.cfg?.keepConnections ? 'Connection history is turned off. You can turn it on in Settings.' : !v.list ? 'Loading…'
+    : q ? `No servers match “${$('aq').value.trim()}”.` : `No connections recorded for ${v.name} ${seenPeriods[v.period]}.`;
+  // A refresh must not pull a row or an open menu from under the pointer.
+  if (!force && (menu || ($('seenRows').matches(':hover') && $('seenRows').childElementCount === list.length))) return;
+  $('seenRows').replaceChildren(...list.map(seenRow));
+}
+$('aBack').onclick = closeSeen;
+$('aq').oninput = () => { closeMenu(); $('seenRows').replaceChildren(); drawSeen(); };
+$('aq').onkeydown = e => { if (e.key === 'Escape' && $('aq').value) { e.stopPropagation(); $('aq').value = ''; $('aq').oninput(); } };
+
 // ---------- blocked ----------
 const kinds = { app: 'App', ip: 'Address', country: 'Country' };
 const ruleName = r => r.kind === 'country' ? land(r.value) : r.name;
@@ -800,7 +934,11 @@ $('s_keepDays').onchange = e => {
 };
 $('geoUpdate').onclick = () => { st.updatingGeo = true; drawGeo(); send('updateCountries'); };
 $('openData').onclick = () => send('openData');
-$('clearHistory').onclick = () => ask('Delete all usage history?', 'Every saved day, including today, will be removed. This cannot be undone.', () => { send('clearHistory'); askHistory(); }, 'Delete');
+$('clearHistory').onclick = () => ask('Delete all history?', 'Every saved day of usage and connections, including today, will be removed. This cannot be undone.', () => { send('clearHistory'); askHistory(); askSeen(); }, 'Delete');
+$('s_keepConnections').onchange = e => {
+  if (e.target.checked) return setting('keepConnections', true);
+  ask('Turn off connection history?', 'NetTurnstile will stop remembering which servers apps connect to. What it saved so far will be deleted.', () => { setting('keepConnections', false); askSeen(); }, 'Turn off and delete', () => e.target.checked = true);
+};
 $('resetSettings').onclick = () => ask('Restore default settings?', 'Theme, units, notifications and layout go back to their defaults.', () => send('resetSettings'), 'Restore');
 
 // ---------- navigation ----------
@@ -811,14 +949,15 @@ function show(tab) {
   for (const k in panels) $(panels[k]).hidden = k !== tab;
   $('mini').hidden = tab === 'live';
   if (tab === 'live') { drawChart(); drawList(true); }
-  if (tab === 'usage') { drawHistory(); askHistory(); }
+  if (tab === 'usage') { usageView(); drawHistory(); askHistory(); askSeen(); }
 }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => show(b.dataset.tab));
 addEventListener('keydown', e => {
   if ($('dlg').open) return;
-  if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); show('live'); $('q').focus(); $('q').select(); }
+  if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); const box = st.tab === 'usage' && st.seen ? $('aq') : (show('live'), $('q')); box.focus(); box.select(); }
   else if (e.ctrlKey && '1234'.includes(e.key)) { e.preventDefault(); show(Object.keys(panels)[e.key - 1]); }
   else if (e.key === 'Escape' && menu) closeMenu();
+  else if (e.key === 'Escape' && st.tab === 'usage' && st.seen && !e.defaultPrevented) closeSeen(); // a menu that just closed took the key
 });
 addEventListener('contextmenu', e => e.preventDefault());
 drawRules();

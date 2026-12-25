@@ -8,7 +8,7 @@
 
 ![Windows 11](https://img.shields.io/badge/Windows%2011-x64-257de0)
 ![.NET 10](https://img.shields.io/badge/.NET-10-6a4ce2)
-![Version 0.6.0](https://img.shields.io/badge/version-0.6.0-e76624)
+![Version 0.7.0](https://img.shields.io/badge/version-0.7.0-e76624)
 ![MIT license](https://img.shields.io/badge/license-MIT-0a9a4a)
 
 <picture>
@@ -29,6 +29,7 @@
 - **One-click blocking.** Stop a program, a single address, a range such as `203.0.113.0/24` or a whole country. You can also block a program that isn't running yet.
 - **Timed blocks.** Block something for an hour, a day or a week and it comes back by itself.
 - **Usage history.** Daily totals for the last 7, 30 or 90 days, the apps that used the most, and export to CSV.
+- **Connection history.** For any app, see which servers it talked to today, yesterday or over the last month: how much, in which country, at which hours and when last.
 - **Monthly data limit.** Set a limit and get a warning at 80% and at 100%.
 - **New app alerts.** Get notified when a program uses the network for the first time.
 - **Update notice.** Tells you when a newer version is out. It never downloads or installs anything by itself.
@@ -42,6 +43,11 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/usage-dark.png">
   <img src="docs/usage-light.png" alt="The Usage tab: totals for the period, a monthly limit meter, a chart of daily download and upload, and the apps that used the most">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/history-dark.png">
+  <img src="docs/history-light.png" alt="The connection history of one app over 7 days: each server with its country, download, upload, the hours of the day it was active and when it was last seen">
 </picture>
 
 <table>
@@ -90,6 +96,8 @@ A copy built this way needs the .NET 10 Desktop Runtime and starts without the c
 | Find an app | Press `Ctrl+F` and type part of its name or path. |
 | See an app's connections | Click its row. |
 | See traffic by country | Choose **Countries** above the list. |
+| See what an app connected to earlier | On the Usage tab, click the app. Or right-click it on the Activity tab and choose **Connection history**. |
+| Block a server from the history | Right-click it, or use its **⋯** button. |
 | Block, copy a path or open the file location | Right-click a row, or use its **⋯** button. |
 | Block for a limited time | Pick a **Duration** when you confirm the block. The Blocked tab shows when it ends. |
 | Block a country | Use **Block** in the Countries list, or right-click a connection that goes there. |
@@ -115,7 +123,8 @@ flowchart LR
 - **Measuring.** Windows reports how many bytes each process sends and receives. NetTurnstile never sees the contents. Traffic that stays inside your PC isn't counted.
 - **Blocking.** Each block adds one outbound and one inbound rule to Windows Firewall, in a group called `NetTurnstile`. A country has thousands of address ranges, so its block is spread over several rules. NetTurnstile never touches any other rule. Blocks stay active when the app is closed.
 - **Countries.** The installer includes a list of which address ranges belong to which country: [server-country](https://github.com/sapics/ip-location-db) from the ip-location-db project, which is in the public domain. Addresses are looked up on your PC.
-- **Your data stays local.** Daily totals, known apps and settings are stored in `%LOCALAPPDATA%\NetTurnstile`. The app doesn't send your traffic data anywhere.
+- **Your data stays local.** Daily totals, connection history, known apps and settings are stored in `%LOCALAPPDATA%\NetTurnstile`. The app doesn't send your traffic data anywhere.
+- **Connection history is a record of where your apps went.** That includes the sites your browser opens, private windows too, as names of servers and not as pages. It is kept as long as usage history, 90 days unless you change it. You can turn it off in Settings, which also deletes what was saved.
 - **When it goes online.** Once a day NetTurnstile asks GitHub for the number of the newest version. You can turn that off in Settings. The only other time is when you choose **Update** for the country list, which downloads the current list from GitHub. Neither request contains anything about you or your traffic.
 
 ### Safety limits
@@ -149,6 +158,7 @@ Remove-NetFirewallRule -Group NetTurnstile
 
 - Traffic is only counted while NetTurnstile is running, in its window or in the background. Usage totals don't include the time it was closed.
 - Programs that use their own encrypted DNS, such as some browsers, may show IP addresses instead of server names.
+- Connection history remembers each server per day, with the hours it was active, not every single connection. An app that talks to hundreds of addresses in a day, like file sharing, keeps its largest ones by name and the rest as one entry.
 - App blocks are tied to the program's location. If an update moves the program, block it again.
 - All Windows services appear as one entry.
 - A timed block is ended by NetTurnstile itself. If the app isn't running at that moment, the block ends the next time it starts.
@@ -165,13 +175,14 @@ Remove-NetFirewallRule -Group NetTurnstile
 - [x] Timed blocks
 - [x] Installer
 - [x] Tell you when a newer version is available
+- [x] Connection history for each app
 - [ ] macOS version, starting with monitoring
 
 ## Project layout
 
 | Path | Contents |
 |---|---|
-| `Core` | Traffic totals, usage history, the country list, settings and the interfaces each platform implements |
+| `Core` | Traffic totals, usage and connection history, the country list, settings and the interfaces each platform implements |
 | `Windows` | Event capture, app details, firewall and startup |
 | `ui` | The interface, a single HTML page shown through WebView2 |
 | `installer` | The Inno Setup script and the script that builds Setup |
@@ -194,7 +205,7 @@ You need [Inno Setup](https://jrsoftware.org/isinfo.php) and the [GitHub CLI](ht
 4. Publish it. This creates the tag and the release page. The tag has to be the version with a `v` in front, because that is what installed copies compare their own version with:
 
    ```powershell
-   gh release create v0.6.0 (Get-Item dist\*-Setup.exe, dist\*.sha256) --title "NetTurnstile 0.6.0" --generate-notes
+   gh release create v0.7.0 (Get-Item dist\*-Setup.exe, dist\*.sha256) --title "NetTurnstile 0.7.0" --generate-notes
    ```
 
 ## License
