@@ -9,7 +9,7 @@
 ![Windows 11](https://img.shields.io/badge/Windows%2011-x64-257de0)
 ![macOS 14 or newer](https://img.shields.io/badge/macOS%2014+-monitoring%20only-5b6470)
 ![.NET 10](https://img.shields.io/badge/.NET-10-6a4ce2)
-![Version 0.7.0](https://img.shields.io/badge/version-0.7.0-e76624)
+![Version 0.8.0](https://img.shields.io/badge/version-0.8.0-e76624)
 ![MIT license](https://img.shields.io/badge/license-MIT-0a9a4a)
 [![CI](https://github.com/croivan/NetTurnstile/actions/workflows/ci.yml/badge.svg)](https://github.com/croivan/NetTurnstile/actions/workflows/ci.yml)
 
@@ -253,8 +253,8 @@ dotnet build Mac/NetTurnstile.Mac.csproj && tests/mac/run.sh
 2. Push a tag: the version with a `v` in front, because that is what installed copies compare their own version with.
 
    ```powershell
-   git tag v0.7.0
-   git push origin v0.7.0
+   git tag v0.8.0
+   git push origin v0.8.0
    ```
 
    GitHub then runs the unit tests, builds Setup and the Mac disk image with the country list of that day packed in, and puts them with their `.sha256` files into a draft release.
