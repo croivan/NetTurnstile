@@ -8,7 +8,7 @@
 
 ![Windows 11](https://img.shields.io/badge/Windows%2011-x64-257de0)
 ![.NET 10](https://img.shields.io/badge/.NET-10-6a4ce2)
-![Version 0.4.0](https://img.shields.io/badge/version-0.4.0-e76624)
+![Version 0.5.0](https://img.shields.io/badge/version-0.5.0-e76624)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/apps-dark.png">
@@ -23,12 +23,19 @@
 
 - **Live traffic.** Download and upload speed, updated every second. Look back over the last minute or the last hour.
 - **Per-app activity.** Current speed, today's total and open connections for every program. Sort by any column, search by name, or show only the apps that are active or blocked.
-- **Connections.** Open an app to see which servers it talks to, on which port, and how much it moves.
-- **One-click blocking.** Stop a program, a single address or a whole range such as `203.0.113.0/24`. You can also block a program that isn't running yet.
+- **Connections.** Open an app to see which servers it talks to, in which country, on which port, and how much it moves.
+- **Countries.** See which countries your PC is talking to right now and which apps are doing it.
+- **One-click blocking.** Stop a program, a single address, a range such as `203.0.113.0/24` or a whole country. You can also block a program that isn't running yet.
+- **Timed blocks.** Block something for an hour, a day or a week and it comes back by itself.
 - **Usage history.** Daily totals for the last 7, 30 or 90 days, the apps that used the most, and export to CSV.
 - **Monthly data limit.** Set a limit and get a warning at 80% and at 100%.
 - **New app alerts.** Get notified when a program uses the network for the first time.
 - **Stays out of the way.** Runs next to the clock, starts with Windows if you want, and follows your light or dark theme.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/countries-dark.png">
+  <img src="docs/countries-light.png" alt="The Activity tab listing countries, each with the apps connected there, current speed, number of connections and a Block button">
+</picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/usage-dark.png">
@@ -37,7 +44,7 @@
 
 <table>
 <tr>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/blocked-dark.png"><img src="docs/blocked-light.png" alt="The Blocked tab, listing one app and two addresses with Unblock buttons"></picture></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/blocked-dark.png"><img src="docs/blocked-light.png" alt="The Blocked tab, listing an address range, a country and an app whose block ends in 45 minutes, each with an Unblock button"></picture></td>
 <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/settings-dark.png"><img src="docs/settings-light.png" alt="The Settings tab with general, display, notification and data options"></picture></td>
 </tr>
 <tr>
@@ -71,7 +78,7 @@ dotnet build NetTurnstile.csproj -c Release -o bin/app
 .\bin\app\NetTurnstile.exe
 ```
 
-A copy built this way needs the .NET 10 Desktop Runtime. **Start with Windows** only works from `C:\Program Files\NetTurnstile`: the startup task runs as administrator, so the app only allows it from a folder that other programs can't modify.
+A copy built this way needs the .NET 10 Desktop Runtime and starts without the country list; choose **Download** in Settings to get it. **Start with Windows** only works from `C:\Program Files\NetTurnstile`: the startup task runs as administrator, so the app only allows it from a folder that other programs can't modify.
 
 ## Using it
 
@@ -80,7 +87,10 @@ A copy built this way needs the .NET 10 Desktop Runtime. **Start with Windows** 
 | Sort the list | Click a column heading. Click again to reverse the order. |
 | Find an app | Press `Ctrl+F` and type part of its name or path. |
 | See an app's connections | Click its row. |
+| See traffic by country | Choose **Countries** above the list. |
 | Block, copy a path or open the file location | Right-click a row, or use its **⋯** button. |
+| Block for a limited time | Pick a **Duration** when you confirm the block. The Blocked tab shows when it ends. |
+| Block a country | Use **Block** in the Countries list, or right-click a connection that goes there. |
 | Switch tabs | `Ctrl+1` to `Ctrl+4`. |
 | Change the graph's time span | Use the buttons above the graph. |
 
@@ -92,6 +102,8 @@ Rows stay where they are while the pointer is over the list, so a click never la
 flowchart LR
     K["Windows kernel events<br/>(ETW)"] -->|bytes per process| M["Traffic monitor"]
     D["Windows DNS client events"] -->|server names| M
+    C[("Country list")] -->|country of an address| M
+    C -->|addresses of a country| F
     M -->|every second| U["Interface"]
     U -->|block / unblock| F["Windows Firewall rules"]
     M -->|one file per day| S[("Local files")]
@@ -99,16 +111,19 @@ flowchart LR
 ```
 
 - **Measuring.** Windows reports how many bytes each process sends and receives. NetTurnstile never sees the contents. Traffic that stays inside your PC isn't counted.
-- **Blocking.** Each block adds one outbound and one inbound rule to Windows Firewall, in a group called `NetTurnstile`. It never touches any other rule. Blocks stay active when the app is closed.
-- **Your data stays local.** Daily totals, known apps and settings are stored in `%LOCALAPPDATA%\NetTurnstile`. The app doesn't send your traffic data anywhere.
+- **Blocking.** Each block adds one outbound and one inbound rule to Windows Firewall, in a group called `NetTurnstile`. A country has thousands of address ranges, so its block is spread over several rules. NetTurnstile never touches any other rule. Blocks stay active when the app is closed.
+- **Countries.** The installer includes a list of which address ranges belong to which country: [server-country](https://github.com/sapics/ip-location-db) from the ip-location-db project, which is in the public domain. Addresses are looked up on your PC.
+- **Your data stays local.** Daily totals, known apps and settings are stored in `%LOCALAPPDATA%\NetTurnstile`. The app doesn't send your traffic data anywhere. It goes online only when you choose **Update** for the country list in Settings, which downloads the current list from GitHub.
 
 ### Safety limits
 
 NetTurnstile refuses to block anything that would cut you off:
 
 - core Windows services, which handle DNS and Remote Desktop
-- your PC's own address, your router and your DNS servers
+- your PC's own address, your router and your DNS servers. When one of them is inside a country you block, that one address stays reachable.
 - very wide address ranges
+
+Blocking a country you are connected from, for example over Remote Desktop, does cut that connection. The confirmation lists the apps that are connected there at that moment.
 
 If you ever need to remove every block without the app, run this in PowerShell as administrator:
 
@@ -133,22 +148,27 @@ Remove-NetFirewallRule -Group NetTurnstile
 - Programs that use their own encrypted DNS, such as some browsers, may show IP addresses instead of server names.
 - App blocks are tied to the program's location. If an update moves the program, block it again.
 - All Windows services appear as one entry.
+- A timed block is ended by NetTurnstile itself. If the app isn't running at that moment, the block ends the next time it starts.
+- A country is where an address is registered or hosted, which is not always where the company behind it sits. Large services answer from servers in many countries, so blocking one country rarely blocks a whole service.
+- The country list goes out of date slowly. Update it in Settings now and then; country blocks are rebuilt from the new list.
+- A program that runs for only a moment can show up as *Unknown app*, because it is gone before Windows can say which one it was.
 - The monthly limit counts calendar months.
 
 ## Roadmap
 
 - [x] Usage history by day, with CSV export
 - [x] Monthly data limit with a warning
-- [ ] Show the country of each connection, and block whole countries
-- [ ] Timed blocks, for an hour or overnight
+- [x] Show the country of each connection, and block whole countries
+- [x] Timed blocks
 - [x] Installer
+- [ ] Tell you when a newer version is available
 - [ ] macOS version, starting with monitoring
 
 ## Project layout
 
 | Path | Contents |
 |---|---|
-| `Core` | Traffic totals, usage history, settings and the interfaces each platform implements |
+| `Core` | Traffic totals, usage history, the country list, settings and the interfaces each platform implements |
 | `Windows` | Event capture, app details, firewall and startup |
 | `ui` | The interface, a single HTML page shown through WebView2 |
 | `installer` | The Inno Setup script and the script that builds Setup |
@@ -161,7 +181,7 @@ After changing the interface, refresh the screenshots with `node docs/screenshot
 You need [Inno Setup](https://jrsoftware.org/isinfo.php) and the [GitHub CLI](https://cli.github.com/).
 
 1. Set the new `<Version>` in `NetTurnstile.csproj` and the version badge at the top of this page, then commit and push.
-2. Build the installer. It ends up in `dist`, next to a `.sha256` file:
+2. Build the installer. This also downloads the current country list and packs it in. The result ends up in `dist`, next to a `.sha256` file:
 
    ```powershell
    .\installer\build.ps1
@@ -171,5 +191,5 @@ You need [Inno Setup](https://jrsoftware.org/isinfo.php) and the [GitHub CLI](ht
 4. Publish it. This creates the tag and the release page:
 
    ```powershell
-   gh release create v0.4.0 (Get-Item dist\*-Setup.exe, dist\*.sha256) --title "NetTurnstile 0.4.0" --generate-notes
+   gh release create v0.5.0 (Get-Item dist\*-Setup.exe, dist\*.sha256) --title "NetTurnstile 0.5.0" --generate-notes
    ```

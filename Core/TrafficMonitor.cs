@@ -32,6 +32,9 @@ public sealed class TrafficMonitor(IAppResolver resolver, UsageStore store, stri
     DateOnly day = DateOnly.FromDateTime(DateTime.Now);
     long nowDown, nowUp;
 
+    /// <summary>Tells which country an address is in. Stays unset until country data is available.</summary>
+    public Func<IPAddress, string?>? Locate { get; set; }
+
     /// <summary>Raised once per app, the first time it is ever seen on the network.</summary>
     public event Action<string>? NewApp;
 
@@ -184,9 +187,13 @@ public sealed class TrafficMonitor(IAppResolver resolver, UsageStore store, stri
         store.Delete(_ => true);
     }
 
-    /// <summary>Icons are sent only once per app; expandedId selects whose connections to include.</summary>
-    public object Snapshot(string? expandedId, HashSet<string> iconsSent, bool fullChart)
+    /// <summary>
+    /// Icons are sent only once per app; expandedId selects whose connections to include.
+    /// With byCountry the connections of all apps are also summed up per country.
+    /// </summary>
+    public object Snapshot(string? expandedId, HashSet<string> iconsSent, bool fullChart, bool byCountry = false)
     {
+        var locate = Locate;
         lock (gate)
         {
             var list = apps.Values.Where(a => a.TodayDown + a.TodayUp > 0 || a.Conns.Count > 0).Select(a => new
@@ -199,9 +206,18 @@ public sealed class TrafficMonitor(IAppResolver resolver, UsageStore store, stri
                 ? x.Conns.Values.OrderByDescending(c => c.Down + c.Up).Take(100).Select(c => new
                 {
                     ip = c.Remote.ToString(), host = names.GetValueOrDefault(c.Remote), port = c.Port,
-                    proto = c.Udp ? "UDP" : "TCP", down = c.RateDown, up = c.RateUp, total = c.Down + c.Up
+                    proto = c.Udp ? "UDP" : "TCP", down = c.RateDown, up = c.RateUp, total = c.Down + c.Up,
+                    country = locate?.Invoke(c.Remote)
                 }).ToList() : null;
-            return new { type = "data", apps = list, expanded = expandedId, conns, chart = fullChart ? chart.ToArray() : chart.TakeLast(1).ToArray(), full = fullChart };
+            var countries = byCountry && locate != null
+                ? apps.Values.SelectMany(a => a.Conns.Values.Select(c => (App: a, Conn: c, Code: locate(c.Remote) ?? "")))
+                    .GroupBy(x => x.Code).Select(g =>
+                    {
+                        var names = g.GroupBy(x => x.App).OrderByDescending(a => a.Sum(x => x.Conn.Down + x.Conn.Up)).Select(a => a.Key.Info.Name).ToList();
+                        return new { code = g.Key, conns = g.Count(), down = g.Sum(x => x.Conn.RateDown), up = g.Sum(x => x.Conn.RateUp), apps = names.Take(10), appCount = names.Count };
+                    }).ToList()
+                : null;
+            return new { type = "data", apps = list, expanded = expandedId, conns, countries, chart = fullChart ? chart.ToArray() : chart.TakeLast(1).ToArray(), full = fullChart };
         }
     }
 }

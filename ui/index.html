@@ -62,7 +62,9 @@ td{padding:6px 12px;border-bottom:1px solid var(--grid);overflow:hidden;text-ove
 .compact td{padding-top:2px;padding-bottom:2px;font-size:13px}
 .compact .acts button{padding:1px 10px}.compact .who img,.compact .who .ph{width:16px;height:16px}
 .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.w-num{width:112px}.w-today{width:172px}.w-act{width:132px}.w-type{width:120px}
+.w-num{width:112px}.w-today{width:172px}.w-act{width:132px}.w-type{width:120px}.w-ends{width:170px}.w-apps{width:32%}
+.code{flex:none;min-width:28px;padding:0 4px;border:1px solid var(--border);border-radius:4px;color:var(--ink2);font-size:11px;font-weight:600;text-align:center}
+.apps-in{color:var(--ink2);white-space:nowrap}
 tr.app{cursor:pointer}tr.app:hover,tr.hot{background:var(--hover)}
 .who{display:flex;align-items:center;gap:10px;min-width:0}
 .who img,.who .ph{width:20px;height:20px;flex:none}
@@ -90,6 +92,7 @@ dialog{border:1px solid var(--border);border-radius:12px;background:var(--surfac
 dialog::backdrop{background:rgba(0,0,0,.5)}
 dialog h2{margin:0 0 8px;font-size:17px;overflow-wrap:anywhere}dialog p{margin:0 0 16px;color:var(--ink2)}
 dialog div{display:flex;justify-content:flex-end;gap:8px}
+dialog label{display:flex;align-items:center;gap:10px;margin:0 0 16px}dialog select{flex:1}
 
 /* usage */
 .scroll{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px}
@@ -143,6 +146,9 @@ dialog div{display:flex;justify-content:flex-end;gap:8px}
     <div class="plot" id="plot"><svg id="svg" role="img" aria-label="Download and upload speed"></svg><div class="tip" id="tip" hidden></div></div>
   </div>
   <div class="bar">
+    <div class="seg" id="view" role="group" aria-label="List by">
+      <button data-v="apps">Apps</button><button data-v="countries" title="Where this PC’s connections go">Countries</button>
+    </div>
     <input class="grow" type="search" id="q" placeholder="Search apps (Ctrl+F)" aria-label="Search apps">
     <div class="seg" id="filter" role="group" aria-label="Show">
       <button data-v="all">All</button><button data-v="active" title="Apps that used the network in the last 5 minutes">Active</button><button data-v="blocked">Blocked</button>
@@ -160,6 +166,17 @@ dialog div{display:flex;justify-content:flex-end;gap:8px}
         <th class="w-act"><span>&nbsp;</span></th>
       </tr></thead>
       <tbody id="rows"></tbody>
+    </table>
+    <table id="lands" hidden>
+      <thead><tr>
+        <th data-k="name" data-text="1"><button>Country<i></i></button></th>
+        <th class="w-apps" data-k="apps"><button title="Apps connected there in the last 5 minutes">Apps<i></i></button></th>
+        <th class="n w-num" data-k="down"><button>Download<i></i></button></th>
+        <th class="n w-num" data-k="up"><button>Upload<i></i></button></th>
+        <th class="n w-num c-conns" data-k="conns"><button title="Connections in the last 5 minutes">Connections<i></i></button></th>
+        <th class="w-act"><span>&nbsp;</span></th>
+      </tr></thead>
+      <tbody id="landRows"></tbody>
     </table>
     <div class="empty" id="wait">Waiting for the first traffic…</div>
   </div>
@@ -214,7 +231,7 @@ dialog div{display:flex;justify-content:flex-end;gap:8px}
   </div>
   <div class="card list">
     <table id="rules">
-      <thead><tr><th data-k="name" data-text="1"><button>Blocked<i></i></button></th><th class="w-type" data-k="kind" data-text="1"><button>Type<i></i></button></th><th class="w-act"><span>&nbsp;</span></th></tr></thead>
+      <thead><tr><th data-k="name" data-text="1"><button>Blocked<i></i></button></th><th class="w-type" data-k="kind" data-text="1"><button>Type<i></i></button></th><th class="w-ends" data-k="until" data-text="1"><button title="When the block ends by itself">Ends<i></i></button></th><th class="w-act"><span>&nbsp;</span></th></tr></thead>
       <tbody id="ruleRows"></tbody>
     </table>
     <div class="empty" id="noRules" hidden>Nothing is blocked.</div>
@@ -233,6 +250,8 @@ dialog div{display:flex;justify-content:flex-end;gap:8px}
     <h3>Notifications</h3>
     <div class="row"><label for="s_notifyNew"><b>New apps</b><span class="sub">When a program uses the network for the first time.</span></label><input type="checkbox" class="sw" id="s_notifyNew"></div>
     <div class="row"><label for="s_limit"><b>Monthly data limit</b><span class="sub">Warns you at 80% and 100%. Leave empty to turn it off.</span></label><input type="number" id="s_limit" min="0" max="100000" step="1" placeholder="Off"><span>GB</span></div>
+    <h3>Countries</h3>
+    <div class="row"><div><b>Country list</b><span class="sub" id="geoInfo"></span></div><button id="geoUpdate">Update</button></div>
     <h3>Data</h3>
     <div class="row"><label for="s_keepDays"><b>Keep usage history</b><span class="sub">Older days are deleted automatically.</span></label><select id="s_keepDays"><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option><option value="0">Forever</option></select></div>
     <div class="row"><div><b>Data folder</b><span class="sub" id="dataDir"></span></div><button id="openData">Open folder</button></div>
@@ -243,7 +262,9 @@ dialog div{display:flex;justify-content:flex-end;gap:8px}
 </section>
 
 <div class="msg" id="msg" role="status" hidden></div>
-<dialog id="dlg"><h2 id="dh"></h2><p id="dp"></p><div><button id="no">Cancel</button><button id="yes" class="danger">Block</button></div></dialog>
+<dialog id="dlg"><h2 id="dh"></h2><p id="dp"></p>
+  <label id="dfor" hidden><span>Duration</span><select id="dtime"><option value="0">Until I unblock it</option><option value="60">1 hour</option><option value="240">4 hours</option><option value="480">8 hours</option><option value="1440">24 hours</option><option value="10080">7 days</option></select></label>
+  <div><button id="no">Cancel</button><button id="yes" class="danger">Block</button></div></dialog>
 
 <script>
 'use strict';
@@ -258,8 +279,9 @@ const st = {
   tab: 'live', chart: [], apps: [], rules: [], open: null, filter: 'all', range: 300, bits: false, hoverX: null,
   sort: { key: 'today', desc: true }, ruleSort: { key: 'name', desc: false }, histSort: { key: 'total', desc: true },
   hist: null, days: 7, histView: 'chart', hoverDay: null, cfg: null,
+  view: 'apps', lands: [], landSort: { key: 'conns', desc: true }, updatingGeo: false,
 };
-const icons = {}, rows = new Map(), conns = new Map();
+const icons = {}, rows = new Map(), conns = new Map(), landRows = new Map();
 
 // ---------- formatting ----------
 const nf = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
@@ -275,6 +297,23 @@ function niceTop(v) { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 5
 const dayShort = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const dayLong = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const asDate = iso => new Date(iso + 'T00:00:00Z');
+const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+const dayClock = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+/** When a timed block ends: a time today, otherwise the day as well. */
+function endTime(until) { const d = new Date(until * 1000); return d.toDateString() === new Date().toDateString() ? clock.format(d) : dayClock.format(d); }
+function endsIn(until) {
+  const left = until - Date.now() / 1000;
+  return left <= 0 ? 'Ending…' : left < 3600 ? `In ${Math.max(1, Math.round(left / 60))} min` : endTime(until);
+}
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const regions = new Intl.DisplayNames('en', { type: 'region' });
+const isCountry = code => /^[A-Z]{2}$/.test(code || '');
+/** Codes come from the app: a country, 'local' for this PC and its network, or nothing when the address is not in the list. */
+function land(code) {
+  if (code === 'local') return 'Local network';
+  if (!isCountry(code)) return 'Unknown location';
+  try { return regions.of(code) || code; } catch { return code; }
+}
 function compare(get, desc) {
   return (a, b) => { const x = get(a), y = get(b), c = typeof x === 'string' ? x.localeCompare(y, 'en') : x - y; return (desc ? -c : c) || a.name.localeCompare(b.name, 'en'); };
 }
@@ -300,14 +339,16 @@ function sortable(id, sort, changed) {
 }
 let toastTimer;
 function toast(text) { $('msg').textContent = text; $('msg').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('msg').hidden = true, 5000); }
-function ask(title, text, go, yes = 'Block', cancel) {
+function ask(title, text, go, yes = 'Block', cancel, timed = false) {
   const d = $('dlg'); let ok = false;
-  $('dh').textContent = title; $('dp').textContent = text; $('yes').textContent = yes;
+  $('dh').textContent = title; $('dp').textContent = text; $('yes').textContent = yes; $('dfor').hidden = !timed;
   $('yes').onclick = () => { ok = true; d.close(); };
   d.onclose = () => ok ? go() : cancel?.();
   d.showModal(); $('no').focus();
 }
 $('no').onclick = () => $('dlg').close();
+/** Like ask, with a choice of how long the block lasts. go receives the minutes, 0 for no end. */
+function askBlock(title, text, go) { $('dtime').value = '0'; ask(title, text, () => go(+$('dtime').value), 'Block', null, true); }
 
 let menu = null;
 function closeMenu() { if (!menu) return; menu.box.remove(); menu.row?.classList.remove('hot'); const back = menu.back; menu = null; back?.focus(); }
@@ -350,10 +391,10 @@ window.chrome.webview.addEventListener('message', ({ data: m }) => {
   if (m.type === 'data') {
     st.chart = m.full ? m.chart : st.chart.concat(m.chart).slice(-3600);
     m.apps.forEach(a => { if (a.icon) icons[a.id] = a.icon; });
-    st.apps = m.apps;
-    drawNow(); drawChart(); drawApps();
+    st.apps = m.apps; st.lands = m.countries || [];
+    drawNow(); drawChart(); drawList();
     if (m.expanded === st.open) drawConns(m.conns || []);
-  } else if (m.type === 'rules') { st.rules = m.rules; drawRules(); drawApps(); if (m.note) toast(m.note); }
+  } else if (m.type === 'rules') { st.rules = m.rules; drawRules(); drawList(); if (m.note) toast(m.note); }
   else if (m.type === 'settings') applySettings(m);
   else if (m.type === 'history') { m.apps.forEach(a => { if (a.icon) icons[a.id] = a.icon; }); st.hist = m; st.hoverDay = null; drawHistory(); }
   else if (m.type === 'note' || m.type === 'error') toast(m.text);
@@ -366,7 +407,15 @@ function applySettings(m) {
   for (const k of ['autostart', 'closeToTray', 'notifyNew', 'compact']) $('s_' + k).checked = m[k];
   if (document.activeElement !== $('s_limit')) $('s_limit').value = m.monthlyLimitGb || '';
   $('dataDir').textContent = m.dataDir; $('ver').textContent = 'NetTurnstile ' + m.version;
-  paintSort(); paintRange(); drawNow(); drawChart(); drawApps(true); drawHistory();
+  st.updatingGeo = false; drawGeo();
+  paintSort(); paintRange(); drawNow(); drawChart(); drawList(true); drawHistory();
+}
+function drawGeo() {
+  const date = st.cfg?.countryData;
+  $('geoInfo').textContent = (date ? `Shows where connections go and lets you block countries. From ${dayLong.format(asDate(date))}.` : 'Not installed. Download it to see where connections go.')
+    + ' Updating downloads a public list of address ranges from GitHub.';
+  $('geoUpdate').textContent = st.updatingGeo ? 'Downloading…' : date ? 'Update' : 'Download';
+  $('geoUpdate').disabled = st.updatingGeo;
 }
 
 // ---------- live chart ----------
@@ -428,9 +477,17 @@ const appText = 'This program won’t be able to go online or accept connections
 const ruleFor = (kind, v) => st.rules.find(r => r.kind === kind && r.value.toLowerCase() === v.toLowerCase());
 const appKeys = { name: a => a.name.toLowerCase(), down: a => a.down, up: a => a.up, today: a => a.todayDown + a.todayUp, conns: a => a.conns };
 const paintSort = sortable('apps', st.sort, () => { setting('sort', st.sort); drawApps(true); });
-segmented('filter', () => st.filter, v => { st.filter = v; drawApps(true); });
-$('q').oninput = () => drawApps(true);
-$('q').onkeydown = e => { if (e.key === 'Escape' && $('q').value) { $('q').value = ''; drawApps(true); } };
+sortable('lands', st.landSort, () => drawLands(true));
+const drawList = force => st.view === 'apps' ? drawApps(force) : drawLands(force);
+segmented('view', () => st.view, v => {
+  st.view = v; send('view', v);
+  $('apps').hidden = v !== 'apps'; $('lands').hidden = v !== 'countries';
+  $('q').value = ''; $('q').placeholder = `Search ${v} (Ctrl+F)`; $('q').setAttribute('aria-label', `Search ${v}`);
+  drawList(true);
+});
+segmented('filter', () => st.filter, v => { st.filter = v; drawList(true); });
+$('q').oninput = () => drawList(true);
+$('q').onkeydown = e => { if (e.key === 'Escape' && $('q').value) { $('q').value = ''; drawList(true); } };
 
 function blockBtn(b, rule, locked) { const t = rule ? 'Unblock' : 'Block'; if (b.textContent !== t) b.textContent = t; b.disabled = !!locked && !rule; b.title = locked || ''; }
 function badge() {
@@ -438,11 +495,17 @@ function badge() {
   s.append(S('circle', { cx: 5, cy: 5, r: 4, fill: 'none', stroke: 'var(--crit)', 'stroke-width': 1.5 }), S('line', { x1: 2.2, y1: 7.8, x2: 7.8, y2: 2.2, stroke: 'var(--crit)', 'stroke-width': 1.5 }));
   b.append(s, 'Blocked'); return b;
 }
+/** Shows the badge only for a blocked row, with the end time when the block is timed. */
+function setBadge(b, rule) {
+  b.hidden = !rule; if (!rule) return;
+  const t = rule.until ? 'Blocked until ' + endTime(rule.until) : 'Blocked';
+  if (b.lastChild.textContent !== t) b.lastChild.textContent = t;
+}
 function toggleApp(id) { st.open = st.open === id ? null : id; dropConns(); send('expand', st.open); drawApps(true); }
 function dropConns() { conns.forEach(c => c.tr.remove()); conns.clear(); }
 function blockApp(a) {
   const rule = a.path && ruleFor('app', a.path);
-  rule ? send('unblock', rule.id) : ask(`Block ${a.name}?`, appText, () => send('blockApp', a.id));
+  rule ? send('unblock', rule.id) : askBlock(`Block ${a.name}?`, appText, minutes => send('blockApp', { id: a.id, minutes }));
 }
 function appMenu(a) {
   const rule = a.path && ruleFor('app', a.path);
@@ -476,6 +539,7 @@ function setIcon(r, id) {
   const im = el('img'); im.alt = ''; im.src = icons[id]; r.ic.replaceWith(im); r.ic = im;
 }
 function drawApps(force) {
+  if (st.view !== 'apps') return;
   const q = $('q').value.trim().toLowerCase(), body = $('rows');
   const shown = st.apps.filter(a => (!q || a.name.toLowerCase().includes(q) || a.path.toLowerCase().includes(q))
     && (st.filter === 'all' || (st.filter === 'active' ? a.conns > 0 : !!(a.path && ruleFor('app', a.path)))));
@@ -495,7 +559,7 @@ function drawApps(force) {
     const today = a.todayDown + a.todayUp;
     r.tv.textContent = size(today); r.fill.style.width = (100 * today / max).toFixed(1) + '%';
     r.t.title = `Download ${size(a.todayDown)} · Upload ${size(a.todayUp)}`;
-    const rule = a.path && ruleFor('app', a.path); r.bd.hidden = !rule; blockBtn(r.b, rule, a.locked);
+    const rule = a.path && ruleFor('app', a.path); setBadge(r.bd, rule); blockBtn(r.b, rule, a.locked);
     if (fresh || !freeze) {
       const want = prev ? prev.nextSibling : body.firstChild;
       if (want !== r.tr) { body.insertBefore(r.tr, want); if (a.id === st.open) { let at = r.tr; conns.forEach(c => { at.after(c.tr); at = c.tr; }); } }
@@ -504,18 +568,19 @@ function drawApps(force) {
   }
   $('wait').hidden = shown.length > 0;
   $('wait').textContent = !st.apps.length ? 'Waiting for the first traffic…' : q ? `No apps match “${$('q').value.trim()}”.` : st.filter === 'active' ? 'No app has used the network in the last 5 minutes.' : 'No blocked apps here. Blocked addresses are on the Blocked tab.';
-  $('count').textContent = shown.length === st.apps.length ? `${shown.length} apps` : `${shown.length} of ${st.apps.length}`;
+  $('count').textContent = shown.length === st.apps.length ? plural(shown.length, 'app', 'apps') : `${shown.length} of ${st.apps.length}`;
 }
 function connMenu(c) {
-  const rule = ruleFor('ip', c.ip);
+  const rule = ruleFor('ip', c.ip), there = isCountry(c.country);
   return [
     { label: rule ? 'Unblock address' : 'Block address…', run: () => blockIp(c.ip) },
+    there && { label: ruleFor('country', c.country) ? `Unblock ${land(c.country)}` : `Block ${land(c.country)}…`, run: () => blockLand({ code: c.country, name: land(c.country) }) },
     null,
     { label: 'Copy address', run: () => send('copy', c.ip) },
     { label: 'Copy server name', disabled: !c.host, run: () => send('copy', c.host) },
-  ];
+  ].filter(x => x !== false);
 }
-function blockIp(ip) { const rule = ruleFor('ip', ip); rule ? send('unblock', rule.id) : ask(`Block ${ip}?`, ipText, () => send('blockIp', ip)); }
+function blockIp(ip) { const rule = ruleFor('ip', ip); rule ? send('unblock', rule.id) : askBlock(`Block ${ip}?`, ipText, minutes => send('blockIp', { address: ip, minutes })); }
 function drawConns(list) {
   const base = rows.get(st.open); if (!base) return;
   const keep = new Set(); let at = base.tr;
@@ -524,15 +589,80 @@ function drawConns(list) {
     if (!r) {
       const tr = el('tr', 'conn'), a = el('td'), h = el('div'), s = el('div', 'sub'), d = el('td', 'n'), u = el('td', 'n'), t = el('td', 'n'), e = el('td', 'c-conns'), x = el('td'), acts = el('div', 'acts'), b = el('button'), more = el('button', 'more', '⋯');
       more.setAttribute('aria-label', 'More actions'); a.append(h, s); acts.append(b, more); x.append(acts); tr.append(a, d, u, t, e, x);
-      b.onclick = () => blockIp(c.ip);
-      tr.oncontextmenu = ev => menuFrom(ev, connMenu(c), tr); more.onclick = ev => menuFrom(ev, connMenu(c), tr, more);
-      r = { tr, h, s, d, u, t, b }; conns.set(k, r); at.after(tr);
+      const row = r = { tr, h, s, d, u, t, b, c }; // the handlers read row.c, which is replaced on every update
+      b.onclick = () => blockIp(row.c.ip);
+      tr.oncontextmenu = ev => menuFrom(ev, connMenu(row.c), tr); more.onclick = ev => menuFrom(ev, connMenu(row.c), tr, more);
+      conns.set(k, r); at.after(tr);
     }
-    c.host = c.host || null;
-    r.h.textContent = c.host || c.ip; r.s.textContent = (c.host ? c.ip + ' · ' : '') + c.proto + ' ' + c.port;
+    c.host = c.host || null; r.c = c;
+    r.h.textContent = c.host || c.ip;
+    r.s.textContent = [c.country && land(c.country), c.host && c.ip, c.proto + ' ' + c.port].filter(Boolean).join(' · ');
     r.d.textContent = rate(c.down); r.u.textContent = rate(c.up); r.t.textContent = size(c.total); blockBtn(r.b, ruleFor('ip', c.ip)); at = r.tr;
   }
   conns.forEach((r, k) => { if (!keep.has(k)) { r.tr.remove(); conns.delete(k); } });
+}
+
+// ---------- countries ----------
+const landKeys = { name: l => l.name.toLowerCase(), apps: l => l.appCount, down: l => l.down, up: l => l.up, conns: l => l.conns };
+const noLand = 'Only countries can be blocked here. To block one address, open the app that uses it.';
+function landText(l) {
+  const using = l.appCount ? ` ${plural(l.appCount, 'app is', 'apps are')} connected there right now: ${appsIn(l)}.` : '';
+  return `No program on this PC will be able to reach any address in this country, and nothing there will be able to reach this PC.${using} If you are connected to this PC from there, you will lose that connection.`;
+}
+const appsIn = l => l.apps.slice(0, 3).join(', ') + (l.appCount > 3 ? ` and ${l.appCount - 3} more` : '');
+function blockLand(l) {
+  const rule = ruleFor('country', l.code);
+  rule ? send('unblock', rule.id) : askBlock(`Block ${l.name}?`, landText({ apps: [], appCount: 0, ...l }), minutes => send('blockCountry', { code: l.code, minutes }));
+}
+function landMenu(l) {
+  const rule = ruleFor('country', l.code);
+  return [
+    { label: rule ? 'Unblock' : 'Block…', disabled: !isCountry(l.code), title: isCountry(l.code) ? '' : noLand, run: () => blockLand(l) },
+    null,
+    { label: 'Copy name', run: () => send('copy', l.name) },
+  ];
+}
+/** Countries with connections in the last five minutes, plus blocked ones, which have none. */
+function landList() {
+  const all = new Map(st.lands.map(l => [l.code, l]));
+  for (const r of st.rules) if (r.kind === 'country' && !all.has(r.value)) all.set(r.value, { code: r.value, apps: [], appCount: 0, conns: 0, down: 0, up: 0 });
+  return [...all.values()].map(l => ({ ...l, name: land(l.code) }));
+}
+function makeLand(l) {
+  const tr = el('tr'), td = el('td'), who = el('div', 'who'), cd = el('span', 'code', isCountry(l.code) ? l.code : '··'), nm = el('span', 'nm', l.name), bd = badge();
+  who.append(cd, nm, bd); td.append(who);
+  const ap = el('td', 'apps-in'), d = el('td', 'n'), u = el('td', 'n'), c = el('td', 'n c-conns'), x = el('td'), acts = el('div', 'acts'), b = el('button'), more = el('button', 'more', '⋯');
+  more.setAttribute('aria-label', 'More actions'); acts.append(b, more); x.append(acts); tr.append(td, ap, d, u, c, x); tr.tabIndex = 0;
+  const row = { tr, bd, ap, d, u, c, b, l };
+  tr.oncontextmenu = e => menuFrom(e, landMenu(row.l), tr);
+  b.onclick = () => blockLand(row.l);
+  more.onclick = e => menuFrom(e, landMenu(row.l), tr, more);
+  return row;
+}
+function drawLands(force) {
+  if (st.view !== 'countries') return;
+  const q = $('q').value.trim().toLowerCase(), body = $('landRows'), all = landList();
+  const shown = all.filter(l => (!q || l.name.toLowerCase().includes(q) || l.code.toLowerCase() === q)
+    && (st.filter === 'all' || (st.filter === 'active' ? l.conns > 0 : !!ruleFor('country', l.code))));
+  shown.sort(compare(landKeys[st.landSort.key], st.landSort.desc));
+  const codes = new Set(shown.map(l => l.code));
+  landRows.forEach((r, code) => { if (!codes.has(code)) { r.tr.remove(); landRows.delete(code); } });
+  const freeze = !force && (body.matches(':hover') || !!menu);
+  let prev = null;
+  for (const l of shown) {
+    let r = landRows.get(l.code); const fresh = !r;
+    if (fresh) { r = makeLand(l); landRows.set(l.code, r); }
+    r.l = l;
+    r.ap.textContent = appsIn(l); r.ap.title = l.apps.join(', ') + (l.appCount > l.apps.length ? '…' : '');
+    r.d.textContent = rate(l.down); r.u.textContent = rate(l.up); r.c.textContent = l.conns || '';
+    const rule = ruleFor('country', l.code); setBadge(r.bd, rule); blockBtn(r.b, rule, isCountry(l.code) ? '' : noLand);
+    if (fresh || !freeze) { const want = prev ? prev.nextSibling : body.firstChild; if (want !== r.tr) body.insertBefore(r.tr, want); }
+    prev = r.tr;
+  }
+  $('wait').hidden = shown.length > 0;
+  $('wait').textContent = !st.cfg?.countryData ? 'The country list isn’t installed. Download it in Settings.' : q ? `No countries match “${$('q').value.trim()}”.`
+    : st.filter === 'blocked' ? 'No blocked countries.' : 'No connections in the last 5 minutes.';
+  $('count').textContent = shown.length === all.length ? plural(shown.length, 'country', 'countries') : `${shown.length} of ${all.length}`;
 }
 
 // ---------- usage history ----------
@@ -614,21 +744,28 @@ $('hplot').onmousemove = e => {
 $('hplot').onmouseleave = () => { st.hoverDay = null; if (st.hist) drawDays(); };
 
 // ---------- blocked ----------
-const ruleKeys = { name: r => r.name.toLowerCase(), kind: r => r.kind };
+const kinds = { app: 'App', ip: 'Address', country: 'Country' };
+const ruleName = r => r.kind === 'country' ? land(r.value) : r.name;
+// Blocks without an end sort after every timed one.
+const ruleKeys = { name: r => ruleName(r).toLowerCase(), kind: r => kinds[r.kind] || '', until: r => r.until || Number.MAX_SAFE_INTEGER };
 sortable('rules', st.ruleSort, () => drawRules());
 function drawRules() {
   $('ruleCount').textContent = st.rules.length; $('ruleCount').hidden = !st.rules.length;
   $('noRules').hidden = st.rules.length > 0; $('rules').hidden = !st.rules.length; $('unblockAll').disabled = !st.rules.length;
   $('ruleRows').replaceChildren(...st.rules.toSorted(compare(ruleKeys[st.ruleSort.key], st.ruleSort.desc)).map(r => {
     const tr = el('tr'), a = el('td'), x = el('td'), acts = el('div', 'acts'), b = el('button', '', 'Unblock');
-    a.append(el('div', '', r.name)); if (r.kind === 'app') a.append(el('div', 'sub', r.value)); a.title = r.value;
+    a.append(el('div', '', ruleName(r))); if (r.kind === 'app') a.append(el('div', 'sub', r.value)); a.title = r.value;
+    const ends = el('td', r.until ? '' : 'sub', r.until ? endsIn(r.until) : 'When you unblock it');
+    if (r.until) ends.title = dayClock.format(new Date(r.until * 1000));
     b.onclick = () => send('unblock', r.id); acts.append(b); x.append(acts);
-    tr.append(a, el('td', '', r.kind === 'app' ? 'App' : 'Address'), x); return tr;
+    tr.append(a, el('td', '', kinds[r.kind] || r.kind), ends, x); return tr;
   }));
 }
-$('ipForm').onsubmit = e => { e.preventDefault(); const v = $('ip').value.trim(); if (v) ask(`Block ${v}?`, ipText, () => { send('blockIp', v); $('ip').value = ''; }); };
+// Keeps "In 12 min" and the badges current while a timed block runs down.
+setInterval(() => { if (!document.hidden && st.rules.some(r => r.until)) { if (st.tab === 'rules' && !$('ruleRows').matches(':hover')) drawRules(); drawList(); } }, 20000);
+$('ipForm').onsubmit = e => { e.preventDefault(); const v = $('ip').value.trim(); if (v) askBlock(`Block ${v}?`, ipText, minutes => { send('blockIp', { address: v, minutes }); $('ip').value = ''; }); };
 $('blockFile').onclick = () => send('blockFile');
-$('unblockAll').onclick = () => ask(`Remove all ${st.rules.length} blocks?`, 'Every blocked app and address will be able to use the network again.', () => send('unblockAll'), 'Unblock all');
+$('unblockAll').onclick = () => ask(`Remove all ${st.rules.length} blocks?`, 'Every blocked app, address and country will be able to use the network again.', () => send('unblockAll'), 'Unblock all');
 
 // ---------- settings ----------
 $('s_theme').onchange = e => setting('theme', e.target.value);
@@ -640,6 +777,7 @@ $('s_keepDays').onchange = e => {
   if (to && (!from || to < from)) ask(`Keep only the last ${e.target.selectedOptions[0].text}?`, 'Older days will be deleted now. This cannot be undone.', go, 'Delete older days', () => e.target.value = from);
   else go();
 };
+$('geoUpdate').onclick = () => { st.updatingGeo = true; drawGeo(); send('updateCountries'); };
 $('openData').onclick = () => send('openData');
 $('clearHistory').onclick = () => ask('Delete all usage history?', 'Every saved day, including today, will be removed. This cannot be undone.', () => { send('clearHistory'); askHistory(); }, 'Delete');
 $('resetSettings').onclick = () => ask('Restore default settings?', 'Theme, units, notifications and layout go back to their defaults.', () => send('resetSettings'), 'Restore');
@@ -651,7 +789,7 @@ function show(tab) {
   document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
   for (const k in panels) $(panels[k]).hidden = k !== tab;
   $('mini').hidden = tab === 'live';
-  if (tab === 'live') { drawChart(); drawApps(true); }
+  if (tab === 'live') { drawChart(); drawList(true); }
   if (tab === 'usage') { drawHistory(); askHistory(); }
 }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => show(b.dataset.tab));

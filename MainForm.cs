@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
@@ -25,14 +26,15 @@ public sealed class MainForm : Form
     readonly ConcurrentQueue<string> newApps = new();
     readonly bool startInTray;
     AppSettings settings = AppSettings.Load(DataDir);
+    volatile CountryData? countries;
     string? expanded;
-    bool ready, sendFull = true, exiting, wasShown, maximizeOnShow;
+    bool ready, sendFull = true, exiting, wasShown, maximizeOnShow, byCountry, endingBlocks, updatingCountries;
     int ticks;
 
     public MainForm(bool startInTray)
     {
         this.startInTray = startInTray;
-        monitor = new TrafficMonitor(resolver, new UsageStore(DataDir), DataDir);
+        monitor = new TrafficMonitor(resolver, new UsageStore(DataDir), DataDir) { Locate = ip => countries?.Find(ip) };
         Text = "NetTurnstile";
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         MinimumSize = new Size(720, 480);
@@ -120,6 +122,7 @@ public sealed class MainForm : Form
     {
         monitor.Load();
         monitor.Prune(settings.KeepDays);
+        _ = Task.Run(LoadCountries);
         CoreWebView2EnvironmentOptions? options = null;
 #if DEBUG // lets a test script drive the page; release builds never open this port
         if (Environment.GetEnvironmentVariable("NETTURNSTILE_DEBUG_PORT") is { } port)
@@ -150,10 +153,21 @@ public sealed class MainForm : Form
         if (startInTray) Hide();
     }
 
+    static string CountryFile => Path.Combine(DataDir, CountryData.FileName);
+
+    /// <summary>Reading the list takes a moment, so the window does not wait for it.</summary>
+    void LoadCountries()
+    {
+        // An updated copy in the data folder wins over the one that came with the app.
+        countries = CountryData.Load(CountryFile, Path.Combine(AppContext.BaseDirectory, CountryData.FileName));
+        if (IsHandleCreated) BeginInvoke(async () => { if (ready) await Guard(SendSettings); });
+    }
+
     void OnTick()
     {
         monitor.Tick();
         ticks++;
+        if (ticks % 5 == 0) _ = EndTimedBlocks();
         if (ticks % 30 == 0) { monitor.Save(); WarnAboutLimit(); }
         if (ticks % 10 == 0) Announce();
         if (ticks % 3600 == 0) monitor.Prune(settings.KeepDays);
@@ -188,10 +202,45 @@ public sealed class MainForm : Form
             $"{Format.Size(used)} of {Format.Size(limit)} used this month.", ToolTipIcon.Warning);
     }
 
+    async Task EndTimedBlocks()
+    {
+        if (endingBlocks) return;
+        endingBlocks = true;
+        try
+        {
+            var ended = await Task.Run(() => blocker.RemoveExpired(DateTimeOffset.UtcNow));
+            if (ended.Count == 0) return;
+            var names = string.Join(", ", ended.Select(r => r.Name));
+            await SendRules($"Block ended: {names}");
+            tray.ShowBalloonTip(8000, ended.Count == 1 ? "Block ended" : "Blocks ended", $"No longer blocked: {names}", ToolTipIcon.Info);
+        }
+        catch (Exception ex) // runs on a timer with nobody waiting for it; the next round tries again
+        {
+            if (ready) Send(new { type = "error", text = "A timed block could not be removed: " + ex.Message });
+        }
+        finally { endingBlocks = false; }
+    }
+
     void SendData()
     {
-        Send(monitor.Snapshot(expanded, iconsSent, sendFull));
+        Send(monitor.Snapshot(expanded, iconsSent, sendFull, byCountry));
         sendFull = false;
+    }
+
+    static readonly int[] BlockMinutes = [0, 60, 240, 480, 1440, 10080];
+
+    /// <summary>"Blocked: name", with the end time for a block that ends by itself.</summary>
+    static string Blocked(string name, DateTimeOffset? until)
+    {
+        if (until is not { } end) return $"Blocked: {name}";
+        var local = end.LocalDateTime;
+        return $"Blocked until {local.ToString(local.Date == DateTime.Today ? "HH:mm" : "ddd d MMM, HH:mm", CultureInfo.InvariantCulture)}: {name}";
+    }
+
+    static string CountryName(string code)
+    {
+        try { return new RegionInfo(code).EnglishName; }
+        catch (ArgumentException) { return code; }
     }
 
     async Task HandleAsync(string json)
@@ -200,16 +249,36 @@ public sealed class MainForm : Form
         var root = doc.RootElement;
         var value = root.TryGetProperty("value", out var given) ? given : default;
         string Arg() => value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
+        string Field(string name) => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString()! : "";
+        DateTimeOffset? Until()
+        {
+            var minutes = value.GetProperty("minutes").GetInt32();
+            if (!BlockMinutes.Contains(minutes)) throw new InvalidOperationException("Unknown duration.");
+            return minutes == 0 ? null : DateTimeOffset.UtcNow.AddMinutes(minutes);
+        }
         switch (root.GetProperty("cmd").GetString())
         {
             case "ready": ready = sendFull = true; iconsSent.Clear(); await SendSettings(); SendData(); await SendRules(); break;
             case "expand": expanded = value.ValueKind == JsonValueKind.String ? value.GetString() : null; SendData(); break;
+            case "view": byCountry = Arg() == "countries"; SendData(); break;
             case "blockApp":
-                var app = monitor.Find(Arg()) ?? throw new InvalidOperationException("App not found.");
-                await Task.Run(() => blocker.BlockApp(app.Path, app.Name));
-                await SendRules($"Blocked: {app.Name}"); break;
+                var app = monitor.Find(Field("id")) ?? throw new InvalidOperationException("App not found.");
+                var appUntil = Until();
+                await Task.Run(() => blocker.BlockApp(app.Path, app.Name, appUntil));
+                await SendRules(Blocked(app.Name, appUntil)); break;
             case "blockFile": await BlockChosenFile(); break;
-            case "blockIp": var ip = Arg(); await Task.Run(() => blocker.BlockAddress(ip)); await SendRules($"Blocked: {ip.Trim()}"); break;
+            case "blockIp":
+                var ip = Field("address"); var ipUntil = Until();
+                await Task.Run(() => blocker.BlockAddress(ip, ipUntil));
+                await SendRules(Blocked(ip.Trim(), ipUntil)); break;
+            case "blockCountry":
+                var code = Field("code").ToUpperInvariant(); var landUntil = Until();
+                var data = countries ?? throw new InvalidOperationException("Country data isn’t installed. Download it in Settings.");
+                var land = CountryName(code);
+                var kept = await Task.Run(() => blocker.BlockCountry(code, land, data.RangesOf(code), landUntil));
+                await SendRules(Blocked(land, landUntil) + (kept == 0 ? "" : kept == 1 ? ". One address this PC needs stays reachable." : $". {kept} addresses this PC needs stay reachable."));
+                break;
+            case "updateCountries": await UpdateCountries(); break;
             case "unblock": var id = Arg(); await Task.Run(() => blocker.Unblock(id)); await SendRules("Unblocked"); break;
             case "unblockAll":
                 var removed = 0;
@@ -244,8 +313,44 @@ public sealed class MainForm : Form
         if (pick.ShowDialog(this) != DialogResult.OK) return;
         var path = Path.GetFullPath(pick.FileName);
         var info = resolver.FromSaved(path.ToLowerInvariant(), Path.GetFileNameWithoutExtension(path), path);
-        await Task.Run(() => blocker.BlockApp(info.Path, info.Name));
+        await Task.Run(() => blocker.BlockApp(info.Path, info.Name, null));
         await SendRules($"Blocked: {info.Name}");
+    }
+
+    /// <summary>Downloads a fresh country list and rebuilds the country blocks from it, since their addresses may have changed.</summary>
+    async Task UpdateCountries()
+    {
+        if (updatingCountries) return;
+        updatingCountries = true;
+        try
+        {
+            CountryData fresh;
+            try { fresh = await Task.Run(() => CountryData.DownloadAsync(CountryFile)); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
+            {
+                throw new InvalidOperationException("The country list could not be downloaded. Check your connection and try again.", ex);
+            }
+            countries = fresh;
+            var renewed = await Task.Run(() =>
+            {
+                var count = 0;
+                foreach (var rule in blocker.List().Where(r => r.Kind == "country"))
+                {
+                    blocker.Unblock(rule.Id);
+                    blocker.BlockCountry(rule.Value, rule.Name, fresh.RangesOf(rule.Value), rule.Until);
+                    count++;
+                }
+                return count;
+            });
+            Note("Country list updated" + (renewed > 0 ? $", {renewed} country {(renewed == 1 ? "block" : "blocks")} renewed" : ""));
+        }
+        finally
+        {
+            updatingCountries = false;
+            await SendSettings();
+            await SendRules();
+            SendData();
+        }
     }
 
     void ExportCsv()
@@ -291,6 +396,7 @@ public sealed class MainForm : Form
             type = "settings", theme = settings.Theme, closeToTray = settings.CloseToTray, notifyNew = settings.NotifyNew, bits = settings.Bits,
             compact = settings.Compact, sortKey = settings.SortKey, sortDesc = settings.SortDesc, chartRange = settings.ChartRange,
             monthlyLimitGb = settings.MonthlyLimitGb, keepDays = settings.KeepDays, autostart, dataDir = DataDir,
+            countryData = countries?.Date.ToString("yyyy-MM-dd"),
             version = Application.ProductVersion.Split('+')[0],
         });
     }
@@ -298,7 +404,7 @@ public sealed class MainForm : Form
     async Task SendRules(string? note = null)
     {
         var rules = await Task.Run(blocker.List);
-        Send(new { type = "rules", rules = rules.Select(r => new { id = r.Id, kind = r.Kind, name = r.Name, value = r.Value }), note });
+        Send(new { type = "rules", rules = rules.Select(r => new { id = r.Id, kind = r.Kind, name = r.Name, value = r.Value, until = r.Until?.ToUnixTimeSeconds() }), note });
     }
 
     void SendHistory(int days)

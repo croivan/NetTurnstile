@@ -26,16 +26,27 @@ const apps = [
   app('Game Launcher', '#b83a6b', '<rect x="4" y="8" width="16" height="8" rx="4"/><path d="M8 10.500v3M6.500 12h3M15 11h.01M17 13h.01"/>', 0, 0, 21 * MB, 2 * MB, 0),
   app('Updater', '#8a6a00', '<path d="M17 9a6 6 0 1 0 1 4M17 5v4h-4"/>', 0, 0, 9 * MB, 1 * MB, 0),
 ];
-const conn = (host, ip, port, proto, down, up, total) => ({ host, ip, port, proto, down, up, total });
+const conn = (host, ip, port, proto, down, up, total, country) => ({ host, ip, port, proto, down, up, total, country });
 const conns = [
-  conn('video.example.com', '203.0.113.24', 443, 'UDP', 4.6 * MB, 96 * KB, 1510 * MB),
-  conn('images.example.net', '198.51.100.7', 443, 'TCP', 184 * KB, 12 * KB, 212 * MB),
-  conn(null, '2001:db8:42::1a', 443, 'TCP', 16 * KB, 104 * KB, 38 * MB),
+  conn('video.example.com', '203.0.113.24', 443, 'UDP', 4.6 * MB, 96 * KB, 1510 * MB, 'NL'),
+  conn('images.example.net', '198.51.100.7', 443, 'TCP', 184 * KB, 12 * KB, 212 * MB, 'US'),
+  conn(null, '2001:db8:42::1a', 443, 'TCP', 16 * KB, 104 * KB, 38 * MB, 'DE'),
 ];
+const land = (code, names, down, up, conns) => ({ code, apps: names, appCount: names.length, down, up, conns });
+const countries = [
+  land('NL', ['Web Browser', 'Video Call'], 4.7 * MB, 380 * KB, 5),
+  land('US', ['Web Browser', 'Cloud Backup', 'Music Player', 'Mail', 'Windows services'], 420 * KB, 1.9 * MB, 7),
+  land('DE', ['Video Call', 'Web Browser'], 310 * KB, 290 * KB, 3),
+  land('IE', ['Windows services'], 2.1 * KB, 1.4 * KB, 2),
+  land('SE', ['Music Player'], 164 * KB, 3 * KB, 1),
+  land('local', ['Windows services'], 0, 0, 2),
+];
+// The timed block is counted from the moment the pictures are taken.
+const soon = Math.floor(Date.now() / 1000) + 45 * 60;
 const rules = [
-  { id: '1', kind: 'app', name: 'Game Launcher', value: 'C:\\Program Files\\Game Launcher\\app.exe' },
-  { id: '2', kind: 'ip', name: '198.51.100.0/24', value: '198.51.100.0/24' },
-  { id: '3', kind: 'ip', name: '203.0.113.77', value: '203.0.113.77' },
+  { id: '1', kind: 'app', name: 'Game Launcher', value: 'C:\\Program Files\\Game Launcher\\app.exe', until: soon },
+  { id: '2', kind: 'ip', name: '198.51.100.0/24', value: '198.51.100.0/24', until: null },
+  { id: '3', kind: 'country', name: 'Antarctica', value: 'AQ', until: null },
 ];
 const wave = (t, ...parts) => parts.reduce((s, [size, period, shift]) => s + size * (1 + Math.sin(t / period + shift)) / 2, 0);
 const start = Date.UTC(2026, 0, 15, 12, 0, 0) / 1000;
@@ -61,18 +72,20 @@ const history = n => {
 
 const messages = [
   { type: 'settings', theme: 'system', closeToTray: true, notifyNew: true, bits: false, autostart: true, compact: false, sortKey: 'today', sortDesc: true, chartRange: 300,
-    monthlyLimitGb: 100, keepDays: 90, dataDir: 'C:\\Users\\you\\AppData\\Local\\NetTurnstile', version: readFileSync('NetTurnstile.csproj', 'utf8').match(/<Version>(.+?)</)[1] },
+    monthlyLimitGb: 100, keepDays: 90, dataDir: 'C:\\Users\\you\\AppData\\Local\\NetTurnstile', countryData: '2026-01-12', version: readFileSync('NetTurnstile.csproj', 'utf8').match(/<Version>(.+?)</)[1] },
   { type: 'data', apps, chart, full: true, expanded: null, conns: null },
   { type: 'rules', rules },
 ];
 const stub = `<script>{const l=[];const w={addEventListener:(_,f)=>l.push(f),postMessage:m=>{
   if(m.cmd==='ready')setTimeout(()=>${JSON.stringify(messages)}.forEach(data=>l.forEach(f=>f({data}))));
   if(m.cmd==='history')setTimeout(()=>l.forEach(f=>f({data:${JSON.stringify(Object.fromEntries([7, 30, 90].map(n => [n, history(n)])))}[m.value]})));
+  if(m.cmd==='view')setTimeout(()=>l.forEach(f=>f({data:${JSON.stringify({ type: 'data', apps, chart, full: true, expanded: null, conns: null, countries })}})));
   if(m.cmd==='expand')setTimeout(()=>l.forEach(f=>f({data:${JSON.stringify({ type: 'data', apps, chart, full: true, expanded: 'Web Browser', conns })}})))}};
   window.chrome??={};Object.defineProperty(window.chrome,'webview',{value:w})}</script>`;
 
 const shots = {
   apps: `document.querySelector('tr.app').click()`,
+  countries: `document.querySelector('#view [data-v="countries"]').click()`,
   usage: `document.getElementById('tUsage').click();document.querySelector('#period [data-v="30"]').click()`,
   blocked: `document.getElementById('tRules').click()`,
   settings: `document.getElementById('tSet').click()`,

@@ -7,9 +7,15 @@ namespace NetTurnstile.Windows;
 /// <summary>Blocks through Windows Firewall. Only ever touches rules in its own group.</summary>
 public sealed class FirewallBlocker : IBlocker
 {
+    // A block is one outbound and one inbound rule named "NetTurnstile-<id>-out" and "-in". Their description
+    // is "kind>value>name", or "kind@<unix seconds>>value>name" when the block ends by itself.
     // Windows Firewall rejects '|' in rule text; '>' is safe because paths cannot contain it.
     const string Group = "NetTurnstile";
     const int Inbound = 1, Outbound = 2, ActionBlock = 0, AllProfiles = int.MaxValue;
+
+    /// <summary>Windows refuses a rule with much more than 10,000 addresses, so a country is spread over several.</summary>
+    const int AddressesPerRule = 5000;
+
     readonly Lock gate = new();
     List<BlockRule>? cache;
 
@@ -27,21 +33,24 @@ public sealed class FirewallBlocker : IBlocker
         foreach (dynamic r in policy.Rules)
         {
             if ((string?)r.Grouping != Group) continue;
-            var name = ((string)r.Name).Split('-');            // NetTurnstile-id-out
-            var desc = ((string?)r.Description ?? "").Split('>', 3); // kind>value>name
-            if (name.Length == 3 && desc.Length == 3) found[name[1]] = new BlockRule(name[1], desc[0], desc[2], desc[1]);
+            var name = ((string)r.Name).Split('-');
+            var desc = ((string?)r.Description ?? "").Split('>', 3);
+            if (name.Length != 3 || desc.Length != 3) continue;
+            var kind = desc[0].Split('@');
+            DateTimeOffset? until = kind.Length == 2 && long.TryParse(kind[1], out var seconds) ? DateTimeOffset.FromUnixTimeSeconds(seconds) : null;
+            found[name[1]] = new BlockRule(name[1], kind[0], desc[2], desc[1], until);
         }
         return found.Values.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
-    public void BlockApp(string path, string name)
+    public void BlockApp(string path, string name, DateTimeOffset? until)
     {
         if (!File.Exists(path)) throw new InvalidOperationException("The program is no longer at that location.");
         if (WindowsAppResolver.ProtectedReason(path) is { } why) throw new InvalidOperationException(why);
-        Add("app", path, name, r => r.ApplicationName = path);
+        Add("app", path, name, until, r => r.ApplicationName = path);
     }
 
-    public void BlockAddress(string address)
+    public void BlockAddress(string address, DateTimeOffset? until)
     {
         address = address.Trim();
         if (!address.Contains('/') && IPAddress.TryParse(address, out var one)) address = $"{one}/{(one.GetAddressBytes().Length * 8)}";
@@ -52,9 +61,20 @@ public sealed class FirewallBlocker : IBlocker
             if (net.Contains(ip)) throw new InvalidOperationException($"That includes {ip} (this PC, your router or DNS), so you would lose your connection.");
         var single = net.PrefixLength == (v4 ? 32 : 128);
         var value = single ? net.BaseAddress.ToString() : net.ToString();
-        Add("ip", value, value, r => r.RemoteAddresses = value);
+        Add("ip", value, value, until, r => r.RemoteAddresses = value);
     }
 
+    public int BlockCountry(string code, string name, IReadOnlyList<AddressRange> ranges, DateTimeOffset? until)
+    {
+        // A public DNS server may sit in the country being blocked; without it nothing would resolve any more.
+        var open = AddressRange.Without(ranges, Essential(), out var kept);
+        if (open.Count == 0) throw new InvalidOperationException("No addresses are known for that country.");
+        var parts = open.Chunk(AddressesPerRule).Select(chunk => string.Join(',', chunk)).Select(list => (Action<dynamic>)(r => r.RemoteAddresses = list));
+        Add("country", code, name, until, parts.ToArray());
+        return kept;
+    }
+
+    /// <summary>Addresses that must stay reachable: this PC's own, its routers and its DNS servers.</summary>
     static IEnumerable<IPAddress> Essential()
     {
         yield return IPAddress.Loopback; yield return IPAddress.IPv6Loopback;
@@ -66,29 +86,32 @@ public sealed class FirewallBlocker : IBlocker
         }
     }
 
-    void Add(string kind, string value, string name, Action<dynamic> target)
+    /// <summary>Each target fills in one outbound and one inbound rule.</summary>
+    void Add(string kind, string value, string name, DateTimeOffset? until, params Action<dynamic>[] targets)
     {
         lock (gate)
         {
             if (List().Any(r => r.Kind == kind && r.Value.Equals(value, StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException("That is already blocked.");
             var id = Guid.NewGuid().ToString("N")[..12];
+            var stamp = until is { } end ? $"{kind}@{end.ToUnixTimeSeconds()}" : kind;
             dynamic policy = Create("HNetCfg.FwPolicy2");
             try
             {
-                foreach (var (dir, tag) in new[] { (Outbound, "out"), (Inbound, "in") })
-                {
-                    dynamic r = Create("HNetCfg.FWRule");
-                    r.Name = $"{Group}-{id}-{tag}";
-                    r.Description = $"{kind}>{value}>{name.Replace('|', ' ')}";
-                    r.Grouping = Group;
-                    r.Direction = dir;
-                    r.Action = ActionBlock;
-                    r.Profiles = AllProfiles;
-                    target(r);
-                    r.Enabled = true;
-                    policy.Rules.Add(r);
-                }
+                for (var part = 0; part < targets.Length; part++)
+                    foreach (var (dir, tag) in new[] { (Outbound, "out"), (Inbound, "in") })
+                    {
+                        dynamic r = Create("HNetCfg.FWRule");
+                        r.Name = $"{Group}-{id}-{tag}{(part > 0 ? part + 1 : "")}";
+                        r.Description = $"{stamp}>{value}>{name.Replace('|', ' ')}";
+                        r.Grouping = Group;
+                        r.Direction = dir;
+                        r.Action = ActionBlock;
+                        r.Profiles = AllProfiles;
+                        targets[part](r);
+                        r.Enabled = true;
+                        policy.Rules.Add(r);
+                    }
             }
             catch { Remove(policy, id); throw; }
             finally { cache = null; }
@@ -105,10 +128,28 @@ public sealed class FirewallBlocker : IBlocker
         }
     }
 
+    public IReadOnlyList<BlockRule> RemoveExpired(DateTimeOffset now)
+    {
+        lock (gate)
+        {
+            var due = List().Where(r => r.Until <= now).ToList();
+            if (due.Count == 0) return due;
+            dynamic policy = Create("HNetCfg.FwPolicy2");
+            foreach (var rule in due) Remove(policy, rule.Id);
+            cache = null;
+            return due;
+        }
+    }
+
+    /// <summary>Removes every rule of one block, however many it was spread over.</summary>
     static void Remove(dynamic policy, string id)
     {
-        foreach (var tag in new[] { "out", "in" })
-            try { policy.Rules.Remove($"{Group}-{id}-{tag}"); } catch (FileNotFoundException) { }
+        var prefix = $"{Group}-{id}-";
+        var names = new List<string>();
+        foreach (dynamic r in policy.Rules)
+            if ((string?)r.Grouping == Group && ((string)r.Name).StartsWith(prefix, StringComparison.Ordinal)) names.Add((string)r.Name);
+        foreach (var name in names)
+            try { policy.Rules.Remove(name); } catch (FileNotFoundException) { }
     }
 }
 
@@ -117,5 +158,3 @@ static class IpExtensions
     public static long ScopeId(this IPAddress ip) =>
         ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? ip.ScopeId : 0;
 }
-
-
