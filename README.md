@@ -4,9 +4,10 @@
 
 # NetTurnstile
 
-**See what every program on your PC sends and receives, live. Block what you don't want.**
+**See what every program on your computer sends and receives, live. On Windows, block what you don't want.**
 
 ![Windows 11](https://img.shields.io/badge/Windows%2011-x64-257de0)
+![macOS 14 or newer](https://img.shields.io/badge/macOS%2014+-monitoring%20only-5b6470)
 ![.NET 10](https://img.shields.io/badge/.NET-10-6a4ce2)
 ![Version 0.7.0](https://img.shields.io/badge/version-0.7.0-e76624)
 ![MIT license](https://img.shields.io/badge/license-MIT-0a9a4a)
@@ -35,6 +36,8 @@
 - **New app alerts.** Get notified when a program uses the network for the first time.
 - **Update notice.** Tells you when a newer version is out. It never downloads or installs anything by itself.
 - **Stays out of the way.** Runs next to the clock, starts with Windows if you want, and follows your light or dark theme.
+
+The [Mac version](#on-a-mac) does the monitoring part. It can't block anything yet.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/countries-dark.png">
@@ -76,6 +79,22 @@ The installer isn't signed yet, so Windows SmartScreen may show "Windows protect
 
 **Uninstalling:** use *Installed apps* in Windows Settings. Everything you blocked is unblocked and the startup task is removed. Your settings and history stay in `%LOCALAPPDATA%\NetTurnstile`, delete that folder if you don't want them.
 
+### On a Mac
+
+The Mac version shows live traffic, connections, countries, usage and connection history. It needs macOS 14 or newer and runs on Apple silicon and Intel. It asks for no administrator rights.
+
+1. Download **NetTurnstile-…-Mac.dmg** from the [latest release](https://github.com/croivan/NetTurnstile/releases/latest), open it and drag NetTurnstile to *Applications*.
+2. Open it. The app isn't registered with Apple, so macOS refuses the first time. Go to *System Settings → Privacy & Security*, scroll down and choose **Open Anyway**. You only do this once per version.
+
+What is different from Windows:
+
+- **No blocking.** macOS lets an app filter other apps' traffic only with a network extension, and that needs a paid Apple developer account.
+- **Addresses instead of server names.** macOS doesn't tell other programs which name an address was looked up for.
+- Traffic is read once a second. A connection that opens and closes between two readings can be missed.
+- A program that uses one UDP socket for many servers shows up as *Several addresses*.
+
+Settings and history are kept in `~/Library/Application Support/NetTurnstile`. To uninstall, turn off **Open at login** in Settings, quit the app and move it to the Trash.
+
 ### Building from source
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
@@ -88,6 +107,14 @@ dotnet build NetTurnstile.csproj -c Release -o bin/app
 ```
 
 A copy built this way needs the .NET 10 Desktop Runtime and starts without the country list; choose **Download** in Settings to get it. **Start with Windows** only works from `C:\Program Files\NetTurnstile`: the startup task runs as administrator, so the app only allows it from a folder that other programs can't modify.
+
+The Mac app is built on a Mac with Xcode 26.0:
+
+```bash
+dotnet workload install macos
+dotnet build Mac/NetTurnstile.Mac.csproj    # for trying it out
+Mac/build.sh                                # the disk image, with the country list packed in
+```
 
 ## Using it
 
@@ -121,7 +148,7 @@ flowchart LR
     S -->|history| U
 ```
 
-- **Measuring.** Windows reports how many bytes each process sends and receives. NetTurnstile never sees the contents. Traffic that stays inside your PC isn't counted.
+- **Measuring.** Windows reports how many bytes each process sends and receives. On a Mac the numbers come from `nettop`, a tool that is part of macOS. NetTurnstile never sees the contents. Traffic that stays inside your computer isn't counted.
 - **Blocking.** Each block adds one outbound and one inbound rule to Windows Firewall, in a group called `NetTurnstile`. A country has thousands of address ranges, so its block is spread over several rules. NetTurnstile never touches any other rule. Blocks stay active when the app is closed.
 - **Countries.** The installer includes a list of which address ranges belong to which country: [server-country](https://github.com/sapics/ip-location-db) from the ip-location-db project, which is in the public domain. Addresses are looked up on your PC.
 - **Your data stays local.** Daily totals, connection history, known apps and settings are stored in `%LOCALAPPDATA%\NetTurnstile`. The app doesn't send your traffic data anywhere.
@@ -155,6 +182,8 @@ Remove-NetFirewallRule -Group NetTurnstile
 | `--selftest <file.json> <seconds>` | Records traffic for the given time and writes what it measured. |
 | `--cleanup` | Removes every block and the startup task. The uninstaller runs this. |
 
+`--quit` and `--cleanup` are for Windows only. On a Mac the program is `/Applications/NetTurnstile.app/Contents/MacOS/NetTurnstile`.
+
 ## Good to know
 
 - Traffic is only counted while NetTurnstile is running, in its window or in the background. Usage totals don't include the time it was closed.
@@ -177,7 +206,8 @@ Remove-NetFirewallRule -Group NetTurnstile
 - [x] Installer
 - [x] Tell you when a newer version is available
 - [x] Connection history for each app
-- [ ] macOS version, starting with monitoring
+- [x] macOS version for monitoring
+- [ ] Blocking on macOS
 
 ## Project layout
 
@@ -185,7 +215,8 @@ Remove-NetFirewallRule -Group NetTurnstile
 |---|---|
 | `Core` | Traffic totals, usage and connection history, the country list, settings and the interfaces each platform implements |
 | `Windows` | Event capture, app details, firewall and startup |
-| `ui` | The interface, a single HTML page shown through WebView2 |
+| `Mac` | The Mac app: window, menu bar icon, reading `nettop`, app details, and the script that builds the disk image |
+| `ui` | The interface, a single HTML page shown through WebView2 on Windows and WebKit on macOS |
 | `installer` | The Inno Setup script and the script that builds Setup |
 | `tests` | Unit tests, and UI tests that drive the real window |
 | `docs` | Images for this page |
@@ -210,6 +241,12 @@ dotnet build
 
 The elevated suites take about ten minutes. They stop a running NetTurnstile and start it again afterwards, and they set your own blocks aside and put them back, so that only rules a test created are ever removed. `Get-Help .\tests\ui\run.ps1` has the details.
 
+The Mac app has a test of its own. It measures a real download, then clicks through the window. GitHub runs it on every push and pull request; on your own Mac:
+
+```bash
+dotnet build Mac/NetTurnstile.Mac.csproj && tests/mac/run.sh
+```
+
 ## Making a release
 
 1. Set the new `<Version>` in `NetTurnstile.csproj` and the version badge at the top of this page, then commit and push.
@@ -220,7 +257,7 @@ The elevated suites take about ten minutes. They stop a running NetTurnstile and
    git push origin v0.7.0
    ```
 
-   GitHub then runs the tests, builds Setup with the country list of that day packed in, and puts it with its `.sha256` file into a draft release.
+   GitHub then runs the unit tests, builds Setup and the Mac disk image with the country list of that day packed in, and puts them with their `.sha256` files into a draft release.
 3. Download Setup from the draft, install it over your own copy and check that it starts.
 4. Publish the draft on the [releases page](https://github.com/croivan/NetTurnstile/releases).
 

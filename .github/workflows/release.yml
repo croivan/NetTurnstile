@@ -1,14 +1,14 @@
 name: Release
 
-# Pushing a tag like v1.2.3 builds Setup and puts it into a draft release, which is then published by hand.
-# Started by hand from the Actions page, it only builds Setup and keeps it as an artifact of the run.
+# Pushing a tag like v1.2.3 builds Setup and the Mac disk image and puts them into a draft release, which is then published by hand.
+# Started by hand from the Actions page, it only builds them and keeps them as artifacts of the run.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
 
 permissions:
-  contents: write # to create the draft release
+  contents: read
 
 jobs:
   setup:
@@ -48,12 +48,45 @@ jobs:
           path: dist/NetTurnstile-*-Setup.exe*
           if-no-files-found: error
 
-      - name: Draft release
-        if: github.ref_type == 'tag'
-        shell: pwsh
+  mac:
+    name: Build the Mac disk image
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Tools for Mac apps
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.0.1.app
+          dotnet workload install macos
+
+      - name: Build the disk image
+        run: Mac/build.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: NetTurnstile-Mac
+          path: dist/NetTurnstile-*-Mac.dmg*
+          if-no-files-found: error
+
+  draft:
+    name: Draft release
+    if: github.ref_type == 'tag'
+    needs: [setup, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to create the draft release
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: files
+          merge-multiple: true
+
+      - name: Create it
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          $version = $env:GITHUB_REF_NAME.TrimStart('v')
-          gh release create $env:GITHUB_REF_NAME (Get-Item dist\NetTurnstile-*-Setup.exe*) --draft --title "NetTurnstile $version" --generate-notes
-          if ($LASTEXITCODE) { throw 'The draft release could not be created.' }
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" files/* --draft --title "NetTurnstile ${GITHUB_REF_NAME#v}" --generate-notes

@@ -1,0 +1,49 @@
+name: Mac
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: Mac app
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # The Mac project is made for the macOS 26.0 SDK, which comes with this Xcode.
+      - name: Tools for Mac apps
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.0.1.app
+          dotnet workload install macos
+
+      - name: Disk image
+        run: Mac/build.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: NetTurnstile-Mac
+          path: dist/NetTurnstile-*-Mac.dmg*
+          if-no-files-found: error
+
+      - name: Debug build
+        run: dotnet build Mac/NetTurnstile.Mac.csproj
+
+      - name: Real traffic and the window
+        run: tests/mac/run.sh
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mac-test-results
+          path: tests/mac/out
+          if-no-files-found: ignore

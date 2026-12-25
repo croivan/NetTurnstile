@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- 26.0 goes with Xcode 26.0; without the number every new Xcode would break the build -->
+    <TargetFramework>net10.0-macos26.0</TargetFramework>
+    <SupportedOSPlatformVersion>14.0</SupportedOSPlatformVersion>
+    <RuntimeIdentifiers>osx-arm64;osx-x64</RuntimeIdentifiers>
+    <RootNamespace>NetTurnstile.Mac</RootNamespace>
+    <AssemblyName>NetTurnstile</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationId>io.github.croivan.netturnstile</ApplicationId>
+    <ApplicationTitle>NetTurnstile</ApplicationTitle>
+    <!-- One version for both systems, kept in the Windows project -->
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../NetTurnstile.csproj')), '&lt;Version&gt;(.+?)&lt;').Groups[1].Value)</Version>
+    <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
+    <ApplicationVersion>$(Version)</ApplicationVersion>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- The app starts nettop and reads other processes' names, which a sandbox forbids. "-" signs without a developer account. -->
+    <CodesignKey>-</CodesignKey>
+    <CreatePackage>false</CreatePackage>
+    <!-- Nothing is cut out of the libraries: settings and history are read and written by reflection -->
+    <LinkMode>None</LinkMode>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Core\**\*.cs" LinkBase="Core" />
+    <EmbeddedResource Include="..\ui\index.html" LogicalName="index.html" />
+    <BundleResource Include="AppIcon.icns" LogicalName="AppIcon.icns" />
+    <!-- Put there by build.sh; without it the app offers to download the list -->
+    <BundleResource Include="countries.csv.gz" LogicalName="countries.csv.gz" Condition="Exists('countries.csv.gz')" />
+  </ItemGroup>
+
+  <!--
+    The .NET libraries arrive signed by Microsoft, the Apple silicon and the Intel half at different times. In a library made
+    of both halves codesign takes that for a wrong clock and fails ("timestamps differ by ... seconds"), so the old
+    signatures come off first.
+  -->
+  <Target Name="RemoveOldSignatures" BeforeTargets="_CodesignAppBundle" Condition="'$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('osx'))">
+    <Exec Command="for f in &quot;$(AppBundleDir)&quot;/Contents/MonoBundle/*.dylib &quot;$(AppBundleDir)&quot;/Contents/MonoBundle/createdump; do if [ -f &quot;$f&quot; ]; then codesign --remove-signature &quot;$f&quot; &amp;&amp; codesign --force --timestamp=none --sign - &quot;$f&quot; || exit 1; fi; done" />
+  </Target>
+</Project>

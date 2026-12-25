@@ -85,6 +85,10 @@ tr.conn td:first-child{padding-left:52px;overflow-wrap:anywhere}
 .empty{padding:40px;text-align:center;color:var(--ink2)}
 @media (max-width:900px){.c-conns{display:none}.track{display:none}.w-today{width:112px}}
 
+/* monitoring only, on a system where blocking is not available yet */
+.watch :is(#tRules,#filter [data-v=blocked],.acts>button:not(.more)){display:none}
+.watch .w-act{width:60px}
+
 /* menu, dialog, toast */
 .menu{position:fixed;z-index:10;min-width:210px;padding:4px;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.22)}
 .menu button{border:0;background:none;text-align:left;padding:6px 10px;border-radius:5px}
@@ -162,7 +166,7 @@ dialog label{display:flex;align-items:center;gap:10px;margin:0 0 16px}dialog sel
   </div>
   <div class="bar">
     <div class="seg" id="view" role="group" aria-label="List by">
-      <button data-v="apps">Apps</button><button data-v="countries" title="Where this PC’s connections go">Countries</button>
+      <button data-v="apps">Apps</button><button data-v="countries" title="Where this computer’s connections go">Countries</button>
     </div>
     <input class="grow" type="search" id="q" placeholder="Search apps (Ctrl+F)" aria-label="Search apps">
     <div class="seg" id="filter" role="group" aria-label="Show">
@@ -280,9 +284,9 @@ dialog label{display:flex;align-items:center;gap:10px;margin:0 0 16px}dialog sel
 <section class="panel" id="pSet" hidden>
   <div class="card list"><div class="set">
     <h3>General</h3>
-    <div class="row"><label for="s_theme"><b>Theme</b><span class="sub">Also applies to the title bar.</span></label><select id="s_theme"><option value="system">Same as Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
-    <div class="row"><label for="s_autostart"><b>Start with Windows</b><span class="sub">Starts quietly as an icon next to the clock.</span></label><input type="checkbox" class="sw" id="s_autostart"></div>
-    <div class="row"><label for="s_closeToTray"><b>Keep monitoring when the window is closed</b><span class="sub">NetTurnstile stays next to the clock. To quit, right-click its icon and choose Exit.</span></label><input type="checkbox" class="sw" id="s_closeToTray"></div>
+    <div class="row"><label for="s_theme"><b>Theme</b><span class="sub">Also applies to the title bar.</span></label><select id="s_theme"><option value="system" data-mac="Same as macOS">Same as Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+    <div class="row"><label for="s_autostart"><b data-mac="Open at login">Start with Windows</b><span class="sub" data-mac="Starts quietly as an icon in the menu bar.">Starts quietly as an icon next to the clock.</span></label><input type="checkbox" class="sw" id="s_autostart"></div>
+    <div class="row"><label for="s_closeToTray"><b>Keep monitoring when the window is closed</b><span class="sub" data-mac="NetTurnstile stays in the menu bar. To quit, click its icon and choose Quit.">NetTurnstile stays next to the clock. To quit, right-click its icon and choose Exit.</span></label><input type="checkbox" class="sw" id="s_closeToTray"></div>
     <h3>Display</h3>
     <div class="row"><label for="s_bits"><b>Speed unit</b><span class="sub">Internet providers advertise speed in megabits.</span></label><select id="s_bits"><option value="bytes">MB/s</option><option value="bits">Mbit/s</option></select></div>
     <div class="row"><label for="s_compact"><b>Compact rows</b><span class="sub">Fits more apps on screen.</span></label><input type="checkbox" class="sw" id="s_compact"></div>
@@ -295,11 +299,11 @@ dialog label{display:flex;align-items:center;gap:10px;margin:0 0 16px}dialog sel
     <div class="row"><label for="s_checkUpdates"><b>Check for new versions</b><span class="sub">Once a day, NetTurnstile asks GitHub for the number of the newest version. It doesn’t download or install anything.</span></label><input type="checkbox" class="sw" id="s_checkUpdates"></div>
     <div class="row"><div><b>Version</b><span class="sub" id="verInfo"></span></div><button class="upd" id="getUpdate" title="Opens the download page in your browser" hidden>Get the new version</button><button id="checkUpdate">Check now</button></div>
     <h3>Data</h3>
-    <div class="row"><label for="s_keepConnections"><b>Connection history</b><span class="sub">Remembers which servers each app connected to, including the sites your browser opens. It stays on this PC.</span></label><input type="checkbox" class="sw" id="s_keepConnections"></div>
+    <div class="row"><label for="s_keepConnections"><b>Connection history</b><span class="sub">Remembers which servers each app connected to, including the sites your browser opens. It stays on this computer.</span></label><input type="checkbox" class="sw" id="s_keepConnections"></div>
     <div class="row"><label for="s_keepDays"><b>Keep history</b><span class="sub">Usage and connections. Older days are deleted automatically.</span></label><select id="s_keepDays"><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option><option value="0">Forever</option></select></div>
     <div class="row"><div><b>Data folder</b><span class="sub" id="dataDir"></span></div><button id="openData">Open folder</button></div>
-    <div class="row"><div><b>Delete history</b><span class="sub">Removes every saved day of usage and connections, including today. Blocks are not affected.</span></div><button id="clearHistory" class="danger">Delete…</button></div>
-    <div class="row"><div><b>Restore default settings</b><span class="sub">Blocks, history and starting with Windows stay as they are.</span></div><button id="resetSettings">Restore…</button></div>
+    <div class="row"><div><b>Delete history</b><span class="sub" data-mac="Removes every saved day of usage and connections, including today.">Removes every saved day of usage and connections, including today. Blocks are not affected.</span></div><button id="clearHistory" class="danger">Delete…</button></div>
+    <div class="row"><div><b>Restore default settings</b><span class="sub" data-mac="History and opening at login stay as they are.">Blocks, history and starting with Windows stay as they are.</span></div><button id="resetSettings">Restore…</button></div>
     <p id="ver"></p>
   </div></div>
 </section>
@@ -312,7 +316,9 @@ dialog label{display:flex;align-items:center;gap:10px;margin:0 0 16px}dialog sel
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const send = (cmd, value) => window.chrome.webview.postMessage({ cmd, value });
+// WebView2 on Windows, WebKit on macOS. Not called "webkit": Safari's engine refuses a script that declares its own object again.
+const macApp = window.webkit?.messageHandlers?.app;
+const send = (cmd, value) => macApp ? macApp.postMessage(JSON.stringify({ cmd, value })) : window.chrome.webview.postMessage({ cmd, value });
 const setting = (key, to) => send('set', { key, to });
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 const NS = 'http://www.w3.org/2000/svg';
@@ -352,6 +358,7 @@ function endsIn(until) {
 }
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const regions = new Intl.DisplayNames('en', { type: 'region' });
+const NOWHERE = '0.0.0.0'; // a socket without one fixed address on the other side, only reported on macOS
 const isCountry = code => /^[A-Z]{2}$/.test(code || '');
 /** Codes come from the app: a country, 'local' for this PC and its network, or nothing when the address is not in the list. */
 function land(code) {
@@ -397,9 +404,11 @@ function askBlock(title, text, go) { $('dtime').value = '0'; ask(title, text, ()
 
 let menu = null;
 function closeMenu() { if (!menu) return; menu.box.remove(); menu.row?.classList.remove('hot'); const back = menu.back; menu = null; back?.focus(); }
-/** items: {label, run, disabled, title} or null for a divider */
+/** items: {label, run, disabled, title, block} or null for a divider; block marks what needs blocking to be available */
 function openMenu(x, y, items, row, back) {
   closeMenu();
+  if (!st.cfg?.canBlock) items = items.filter(it => !it?.block);
+  items = items.filter((it, i) => it || (i && i < items.length - 1)); // no divider at either end
   const box = el('div', 'menu'); box.setAttribute('role', 'menu');
   for (const it of items) {
     if (!it) { box.append(el('hr')); continue; }
@@ -432,7 +441,7 @@ function menuFrom(e, items, row, button) {
 }
 
 // ---------- messages from the app ----------
-window.chrome.webview.addEventListener('message', ({ data: m }) => {
+function receive(m) {
   if (m.type === 'data') {
     st.chart = m.full ? m.chart : st.chart.concat(m.chart).slice(-3600);
     m.apps.forEach(a => { if (a.icon) icons[a.id] = a.icon; });
@@ -444,9 +453,14 @@ window.chrome.webview.addEventListener('message', ({ data: m }) => {
   else if (m.type === 'history') { m.apps.forEach(a => { if (a.icon) icons[a.id] = a.icon; }); st.hist = m; st.hoverDay = null; drawHistory(); }
   else if (m.type === 'connHistory') gotSeen(m);
   else if (m.type === 'note' || m.type === 'error') toast(m.text);
-});
+}
+if (!macApp) window.chrome.webview.addEventListener('message', e => receive(e.data)); // on macOS the app calls receive itself
 
+const mac = () => st.cfg?.platform === 'mac';
+const findKey = () => mac() ? '⌘F' : 'Ctrl+F';
+const searchHint = () => { $('q').placeholder = `Search ${st.view} (${findKey()})`; };
 function applySettings(m) {
+  if (!st.cfg) { st.cfg = m; document.body.classList.toggle('watch', !m.canBlock); if (mac()) document.querySelectorAll('[data-mac]').forEach(e => e.textContent = e.dataset.mac); searchHint(); }
   st.cfg = m; st.bits = m.bits; st.range = m.chartRange; st.sort.key = m.sortKey; st.sort.desc = m.sortDesc;
   document.body.classList.toggle('compact', m.compact);
   $('s_theme').value = m.theme; $('s_bits').value = m.bits ? 'bits' : 'bytes'; $('s_keepDays').value = m.keepDays;
@@ -469,7 +483,7 @@ function drawUpdate() {
 }
 function drawGeo() {
   const date = st.cfg?.countryData;
-  $('geoInfo').textContent = (date ? `Shows where connections go and lets you block countries. From ${dayLong.format(asDate(date))}.` : 'Not installed. Download it to see where connections go.')
+  $('geoInfo').textContent = (date ? `Shows where connections go${st.cfg.canBlock ? ' and lets you block countries' : ''}. From ${dayLong.format(asDate(date))}.` : 'Not installed. Download it to see where connections go.')
     + ' Updating downloads a public list of address ranges from GitHub.';
   $('geoUpdate').textContent = st.updatingGeo ? 'Downloading…' : date ? 'Update' : 'Download';
   $('geoUpdate').disabled = st.updatingGeo;
@@ -539,7 +553,7 @@ const drawList = force => st.view === 'apps' ? drawApps(force) : drawLands(force
 segmented('view', () => st.view, v => {
   st.view = v; send('view', v);
   $('apps').hidden = v !== 'apps'; $('lands').hidden = v !== 'countries';
-  $('q').value = ''; $('q').placeholder = `Search ${v} (Ctrl+F)`; $('q').setAttribute('aria-label', `Search ${v}`);
+  $('q').value = ''; searchHint(); $('q').setAttribute('aria-label', `Search ${v}`);
   drawList(true);
 });
 segmented('filter', () => st.filter, v => { st.filter = v; drawList(true); });
@@ -567,11 +581,11 @@ function blockApp(a) {
 function appMenu(a) {
   const rule = a.path && ruleFor('app', a.path);
   return [
-    { label: rule ? 'Unblock' : 'Block…', disabled: !!a.locked && !rule, title: a.locked, run: () => blockApp(a) },
+    { block: true, label: rule ? 'Unblock' : 'Block…', disabled: !!a.locked && !rule, title: a.locked, run: () => blockApp(a) },
     { label: st.open === a.id ? 'Hide connections' : 'Show connections', run: () => toggleApp(a.id) },
     { label: 'Connection history', run: () => { show('usage'); openSeen(a, 'today'); } },
     null,
-    { label: 'Open file location', disabled: !a.path, run: () => send('reveal', a.id) },
+    { label: mac() ? 'Show in Finder' : 'Open file location', disabled: !a.path, run: () => send('reveal', a.id) },
     { label: 'Copy path', disabled: !a.path, run: () => send('copy', a.path) },
     { label: 'Copy name', run: () => send('copy', a.name) },
   ];
@@ -631,8 +645,8 @@ function drawApps(force) {
 function connMenu(c) {
   const rule = ruleFor('ip', c.ip), there = isCountry(c.country);
   return [
-    { label: rule ? 'Unblock address' : 'Block address…', run: () => blockIp(c.ip) },
-    there && { label: ruleFor('country', c.country) ? `Unblock ${land(c.country)}` : `Block ${land(c.country)}…`, run: () => blockLand({ code: c.country, name: land(c.country) }) },
+    { block: true, label: rule ? 'Unblock address' : 'Block address…', run: () => blockIp(c.ip) },
+    there && { block: true, label: ruleFor('country', c.country) ? `Unblock ${land(c.country)}` : `Block ${land(c.country)}…`, run: () => blockLand({ code: c.country, name: land(c.country) }) },
     null,
     { label: 'Copy address', run: () => send('copy', c.ip) },
     { label: 'Copy server name', disabled: !c.host, run: () => send('copy', c.host) },
@@ -653,8 +667,8 @@ function drawConns(list) {
       conns.set(k, r); at.after(tr);
     }
     c.host = c.host || null; r.c = c;
-    r.h.textContent = c.host || c.ip;
-    r.s.textContent = [c.country && land(c.country), c.host && c.ip, c.proto + ' ' + c.port].filter(Boolean).join(' · ');
+    r.h.textContent = c.ip === NOWHERE ? 'Several addresses' : c.host || c.ip;
+    r.s.textContent = c.ip === NOWHERE ? c.proto : [c.country && land(c.country), c.host && c.ip, c.proto + ' ' + c.port].filter(Boolean).join(' · ');
     r.d.textContent = rate(c.down); r.u.textContent = rate(c.up); r.t.textContent = size(c.total); blockBtn(r.b, ruleFor('ip', c.ip)); at = r.tr;
   }
   conns.forEach((r, k) => { if (!keep.has(k)) { r.tr.remove(); conns.delete(k); } });
@@ -675,7 +689,7 @@ function blockLand(l) {
 function landMenu(l) {
   const rule = ruleFor('country', l.code);
   return [
-    { label: rule ? 'Unblock' : 'Block…', disabled: !isCountry(l.code), title: isCountry(l.code) ? '' : noLand, run: () => blockLand(l) },
+    { block: true, label: rule ? 'Unblock' : 'Block…', disabled: !isCountry(l.code), title: isCountry(l.code) ? '' : noLand, run: () => blockLand(l) },
     null,
     { label: 'Copy name', run: () => send('copy', l.name) },
   ];
@@ -824,7 +838,7 @@ function usageView() {
 function gotSeen(m) {
   const v = st.seen; if (!v || m.id !== v.id || m.period !== v.period) return;
   // An entry without a name or address holds the small leftovers of an app that talked to very many addresses.
-  v.list = m.list.map(s => ({ ...s, rest: !s.host, name: s.host || 'Other servers', landName: s.host ? land(s.country) : '' }));
+  v.list = m.list.map(s => ({ ...s, rest: !s.host, name: s.ip === NOWHERE ? 'Several addresses' : s.host || 'Other servers', landName: s.host && s.ip !== NOWHERE ? land(s.country) : '' }));
   v.count = m.count; drawSeen();
 }
 function portsText(ports) {
@@ -854,8 +868,8 @@ function lastSeen(t) {
 function seenMenu(s) {
   const rule = ruleFor('ip', s.ip), there = isCountry(s.country);
   return [
-    { label: rule ? 'Unblock address' : 'Block address…', title: s.host !== s.ip ? `${s.ip}, the address last used for this server` : '', run: () => blockIp(s.ip) },
-    there && { label: ruleFor('country', s.country) ? `Unblock ${land(s.country)}` : `Block ${land(s.country)}…`, run: () => blockLand({ code: s.country, name: land(s.country) }) },
+    { block: true, label: rule ? 'Unblock address' : 'Block address…', title: s.host !== s.ip ? `${s.ip}, the address last used for this server` : '', run: () => blockIp(s.ip) },
+    there && { block: true, label: ruleFor('country', s.country) ? `Unblock ${land(s.country)}` : `Block ${land(s.country)}…`, run: () => blockLand({ code: s.country, name: land(s.country) }) },
     null,
     { label: 'Copy server name', disabled: s.host === s.ip, run: () => send('copy', s.host) },
     { label: 'Copy address', run: () => send('copy', s.ip) },
@@ -863,7 +877,7 @@ function seenMenu(s) {
 }
 function seenRow(s) {
   const tr = el('tr'), a = el('td'), x = el('td'), hrs = el('td', 'c-hours'), last = el('td', 'n', lastSeen(s.last));
-  a.append(el('div', '', s.name), el('div', 'sub', s.rest ? 'Many small connections, grouped together' : [s.host !== s.ip && s.ip, portsText(s.ports)].filter(Boolean).join(' · ')));
+  a.append(el('div', '', s.name), el('div', 'sub', s.rest ? 'Many small connections, grouped together' : s.ip === NOWHERE ? 'UDP without a fixed address' : [s.host !== s.ip && s.ip, portsText(s.ports)].filter(Boolean).join(' · ')));
   a.title = s.rest ? '' : s.name; hrs.append(hourStrip(s.hours)); last.title = 'First seen ' + dayClock.format(new Date(s.first * 1000));
   if (!s.rest) {
     const acts = el('div', 'acts'), more = el('button', 'more', '⋯'); more.setAttribute('aria-label', 'More actions'); acts.append(more); x.append(acts);
@@ -954,8 +968,9 @@ function show(tab) {
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => show(b.dataset.tab));
 addEventListener('keydown', e => {
   if ($('dlg').open) return;
-  if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); const box = st.tab === 'usage' && st.seen ? $('aq') : (show('live'), $('q')); box.focus(); box.select(); }
-  else if (e.ctrlKey && '1234'.includes(e.key)) { e.preventDefault(); show(Object.keys(panels)[e.key - 1]); }
+  const cmd = mac() ? e.metaKey : e.ctrlKey;
+  if (cmd && e.key.toLowerCase() === 'f') { e.preventDefault(); const box = st.tab === 'usage' && st.seen ? $('aq') : (show('live'), $('q')); box.focus(); box.select(); }
+  else if (cmd && '1234'.includes(e.key)) { e.preventDefault(); const tabs = Object.keys(panels).filter(k => k !== 'rules' || st.cfg?.canBlock); if (tabs[e.key - 1]) show(tabs[e.key - 1]); }
   else if (e.key === 'Escape' && menu) closeMenu();
   else if (e.key === 'Escape' && st.tab === 'usage' && st.seen && !e.defaultPrevented) closeSeen(); // a menu that just closed took the key
 });
