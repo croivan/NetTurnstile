@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="NetTurnstile">
+  <rect width="128" height="128" rx="28" fill="#191919"/>
+  <g fill="none" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#338ced" d="M43 32v64M26 79l17 17 17-17"/>
+    <path stroke="#e76624" d="M85 96V32M68 49l17-17 17 17"/>
+  </g>
+</svg>

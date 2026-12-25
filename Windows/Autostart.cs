@@ -23,7 +23,7 @@ public static class Autostart
         // The task runs as administrator. From a folder any program can write to, malware could swap the exe and gain those rights.
         var safe = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + "\\";
         if (!exe.StartsWith(safe, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Automatsko pokretanje radi samo kad je NetTurnstile instaliran u mapu Program Files.");
+            throw new InvalidOperationException("Starting with Windows only works when NetTurnstile is installed in Program Files.");
 
         var user = SecurityElement.Escape(WindowsIdentity.GetCurrent().Name);
         var xml = $"""
@@ -46,7 +46,7 @@ public static class Autostart
 
     static void Check((int code, string error) r)
     {
-        if (r.code != 0) throw new InvalidOperationException("Windows nije prihvatio promjenu: " + r.error.Trim());
+        if (r.code != 0) throw new InvalidOperationException("Windows rejected the change: " + r.error.Trim());
     }
 
     static (int code, string error) Run(params string[] args)

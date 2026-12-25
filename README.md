@@ -1,93 +1,119 @@
+<div align="center">
+
+<img src="docs/logo.svg" width="88" alt="">
+
 # NetTurnstile
 
-Windows aplikacija koja uživo prikazuje koliko koji program troši interneta i kamo se spaja, te omogućuje blokiranje programa i adresa jednim klikom.
+**See what every program on your PC sends and receives, live. Block what you don't want.**
 
-> Rana verzija (0.2.0). Radi na Windowsu 11 (x64). Verzija za macOS još ne postoji.
+![Windows 11](https://img.shields.io/badge/Windows%2011-x64-257de0)
+![.NET 10](https://img.shields.io/badge/.NET-10-6a4ce2)
+![Version 0.3.0](https://img.shields.io/badge/version-0.3.0-e76624)
 
-## Mogućnosti
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/apps-dark.png">
+  <img src="docs/apps-light.png" width="860" alt="NetTurnstile showing a live traffic graph and a list of apps, with one app expanded to show its connections">
+</picture>
 
-- Graf preuzimanja i slanja za zadnjih 5 minuta, osvježava se svake sekunde
-- Trenutačna brzina i današnja potrošnja po aplikaciji
-- Popis veza svake aplikacije: adresa, ime poslužitelja (kad je poznato), port i protokol
-- Blokiranje aplikacije, IP adrese ili raspona (npr. `203.0.113.0/24`)
-- Popis svega blokiranog, s odblokiranjem
-- Obavijest kad se neki program prvi put spoji na mrežu
-- Svijetla i tamna tema, rad u pozadini i pokretanje s Windowsima
+<sub>All screenshots use made-up sample data.</sub>
 
-## Korištenje
+</div>
 
-Pokreni `NetTurnstile.exe` i potvrdi administratorsko dopuštenje. Ono je potrebno za mjerenje prometa i promjenu pravila vatrozida.
+## What it does
 
-- **Klik na aplikaciju** otvara njezine veze.
-- **Blokiraj** zaustavlja aplikaciju ili adresu u oba smjera.
-- **Blokirano** prikazuje sve blokade. Ondje se može upisati i vlastita adresa.
-- **Poredak** mijenja redoslijed između današnje i trenutačne potrošnje.
+- **Live traffic.** Download and upload for the last five minutes, updated every second.
+- **Per-app usage.** Current speed and today's total for every program.
+- **Connections.** Open an app to see which servers it talks to, on which port, and how much it moves.
+- **One-click blocking.** Stop a program, a single address or a whole range such as `203.0.113.0/24`.
+- **New app alerts.** Get notified when a program uses the network for the first time.
+- **Stays out of the way.** Runs next to the clock, starts with Windows if you want, and follows your light or dark theme.
 
-### Postavke
+<table>
+<tr>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/blocked-dark.png"><img src="docs/blocked-light.png" alt="The Blocked tab, listing one app and two addresses with Unblock buttons"></picture></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/settings-dark.png"><img src="docs/settings-light.png" alt="The Settings tab with theme, startup, background, notification and unit options"></picture></td>
+</tr>
+<tr>
+<td align="center">Everything you blocked, in one place</td>
+<td align="center">Settings</td>
+</tr>
+</table>
 
-| Postavka | Zadano |
-|---|---|
-| Tema: kao Windows, svijetla ili tamna | kao Windows |
-| Pokreni s Windowsima (tiho, kao ikona pokraj sata) | isključeno |
-| Zatvaranjem prozora nastavi pratiti | isključeno |
-| Obavijesti o novim aplikacijama | uključeno |
-| Brzina u megabitima (Mbit/s) | isključeno |
+## Getting started
 
-Pokretanje s Windowsima radi samo kad je aplikacija u mapi `Program Files`. Pokreće se s administratorskim pravima, pa mora biti u mapi koju drugi programi ne mogu mijenjati.
+There is no installer yet, so you build it from source. You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
-Promet se mjeri samo dok aplikacija radi, u prozoru ili u pozadini. Blokade vrijede i nakon što se zatvori.
+```powershell
+git clone https://github.com/croivan/NetTurnstile.git
+cd NetTurnstile
+dotnet build NetTurnstile.csproj -c Release -o bin/app
+.\bin\app\NetTurnstile.exe
+```
 
-## Kako radi
+Windows asks for administrator rights at launch. NetTurnstile needs them to measure traffic per program and to change firewall rules.
 
-- **Mjerenje:** Windows (ETW) za svaki proces javlja broj poslanih i primljenih bajtova. Aplikacija ne vidi sadržaj prometa. Lokalni promet unutar računala ne broji se.
-- **Imena poslužitelja:** čitaju se iz događaja Windows DNS klijenta. Programi s vlastitim sigurnim DNS-om (npr. neki preglednici) zato mogu prikazivati samo IP adresu.
-- **Blokiranje:** za svaku blokadu nastaju dva pravila u Windows Firewallu, u grupi `NetTurnstile`. Druga pravila aplikacija ne dira.
-- **Podaci:** dnevna potrošnja, popis poznatih aplikacija i postavke spremaju se lokalno u `%LOCALAPPDATA%\NetTurnstile`. Aplikacija nikamo ne šalje podatke o prometu.
+To use **Start with Windows**, copy the contents of `bin\app` to `C:\Program Files\NetTurnstile` and run it from there. The startup task runs as administrator, so the app only allows it from a folder that other programs can't modify.
 
-Ključni Windows servisi, adresa računala, usmjerivač i DNS poslužitelji ne mogu se blokirati, da računalo ne ostane bez mreže.
+A PC that only runs the built app needs the .NET 10 Desktop Runtime and WebView2, which is part of Windows 11.
 
-### Uklanjanje svih blokada bez aplikacije
+## How it works
 
-U PowerShellu, kao administrator:
+```mermaid
+flowchart LR
+    K["Windows kernel events<br/>(ETW)"] -->|bytes per process| M["Traffic monitor"]
+    D["Windows DNS client events"] -->|server names| M
+    M -->|every second| U["Interface"]
+    U -->|block / unblock| F["Windows Firewall rules"]
+    M -->|today's totals| S[("Local files")]
+```
+
+- **Measuring.** Windows reports how many bytes each process sends and receives. NetTurnstile never sees the contents. Traffic that stays inside your PC isn't counted.
+- **Blocking.** Each block adds one outbound and one inbound rule to Windows Firewall, in a group called `NetTurnstile`. It never touches any other rule. Blocks stay active when the app is closed.
+- **Your data stays local.** Totals, known apps and settings are stored in `%LOCALAPPDATA%\NetTurnstile`. The app doesn't send your traffic data anywhere.
+
+### Safety limits
+
+NetTurnstile refuses to block anything that would cut you off:
+
+- core Windows services, which handle DNS and Remote Desktop
+- your PC's own address, your router and your DNS servers
+- very wide address ranges
+
+If you ever need to remove every block without the app, run this in PowerShell as administrator:
 
 ```powershell
 Remove-NetFirewallRule -Group NetTurnstile
 ```
 
-## Izrada iz izvornog koda
+## Good to know
 
-Potreban je [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+- Traffic is only measured while NetTurnstile is running, in its window or in the background.
+- Programs that use their own encrypted DNS, such as some browsers, may show IP addresses instead of server names.
+- App blocks are tied to the program's location. If an update moves the program, block it again.
+- All Windows services appear as one entry.
 
-```powershell
-dotnet build NetTurnstile.csproj -c Release -o bin/app
-```
+## Roadmap
 
-Za pokretanje na drugom računalu potrebni su .NET 10 Desktop Runtime i WebView2 Runtime (dio Windowsa 11).
+- [ ] Usage history by day, week and month
+- [ ] Show the country of each connection, and block whole countries
+- [ ] Timed blocks, for an hour or overnight
+- [ ] Monthly data limit with a warning
+- [ ] Installer
+- [ ] macOS version, starting with monitoring
 
-Provjera mjerenja bez prozora, iz administratorskog terminala (zapisuje 15 sekundi prometa u datoteku):
+## Project layout
 
-```powershell
-bin\app\NetTurnstile.exe --selftest rezultat.json 15
-```
-
-## Struktura
-
-| Mapa | Sadržaj |
+| Path | Contents |
 |---|---|
-| `Core` | Zbrajanje prometa i sučelja, bez koda vezanog uz Windows |
-| `Windows` | Mjerenje (ETW), prepoznavanje programa, Windows Firewall i automatsko pokretanje |
-| `ui` | Sučelje aplikacije (HTML, prikazano kroz WebView2) |
+| `Core` | Traffic totals, settings and the interfaces each platform implements |
+| `Windows` | Event capture, app details, firewall and startup |
+| `ui` | The interface, a single HTML page shown through WebView2 |
+| `docs` | Images for this page |
 
-## Ograničenja
+To check the measurements without opening a window, record 15 seconds of traffic to a file from an administrator terminal:
 
-- Nema blokiranja po državi ni po imenu web-stranice.
-- Blokada aplikacije vezana je uz putanju. Ako program nakon ažuriranja promijeni mapu, treba ga ponovno blokirati.
-- Svi Windows servisi prikazani su zajedno, kao „Windows servisi”.
+```powershell
+.\bin\app\NetTurnstile.exe --selftest result.json 15
+```
 
-## Planirano
-
-- Prikaz i blokiranje država
-- Povijest potrošnje po danu, tjednu i mjesecu
-- Blokiranje na određeno vrijeme
-- Mjesečno ograničenje podataka s upozorenjem
-- Praćenje prometa na macOS-u. Blokiranje po aplikaciji ondje traži Appleovu dozvolu za Network Extension.
+After changing the interface, refresh the screenshots with `node docs/screenshots.mjs` (needs Node.js and Microsoft Edge).

@@ -9,7 +9,7 @@ public sealed record AppSettings
     public bool NotifyNew { get; init; } = true;
     public bool Bits { get; init; }
 
-    static string FileIn(string dir) => Path.Combine(dir, "postavke.json");
+    static string FileIn(string dir) => Path.Combine(dir, "settings.json");
 
     public static AppSettings Load(string dir)
     {

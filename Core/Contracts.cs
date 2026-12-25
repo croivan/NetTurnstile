@@ -23,6 +23,7 @@ public interface ITrafficSource : IDisposable
 public interface IAppResolver
 {
     AppInfo Resolve(int pid);
+    AppInfo FromSaved(string id, string name, string path);
 }
 
 public interface IBlocker

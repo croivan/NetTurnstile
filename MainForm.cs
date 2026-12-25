@@ -39,8 +39,8 @@ public sealed class MainForm : Form
         Controls.Add(web);
 
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Otvori", null, (_, _) => ShowWindow());
-        menu.Items.Add("Izlaz", null, (_, _) => { exiting = true; Close(); });
+        menu.Items.Add("Open", null, (_, _) => ShowWindow());
+        menu.Items.Add("Exit", null, (_, _) => { exiting = true; Close(); });
         (tray.Icon, tray.Text, tray.ContextMenuStrip, tray.Visible) = (Icon, "NetTurnstile", menu, true);
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowWindow(); };
         tray.BalloonTipClicked += (_, _) => ShowWindow();
@@ -101,7 +101,7 @@ public sealed class MainForm : Form
         source.Traffic += monitor.OnTraffic;
         source.NameResolved += monitor.OnName;
         source.ProcessExited += monitor.OnExit;
-        source.Failed += m => BeginInvoke(() => Send(new { type = "error", text = "Praćenje prometa je stalo: " + m }));
+        source.Failed += m => BeginInvoke(() => Send(new { type = "error", text = "Traffic monitoring stopped: " + m }));
         source.Start();
         timer.Start();
         if (startInTray) Hide();
@@ -121,8 +121,8 @@ public sealed class MainForm : Form
         var names = new List<string>();
         while (newApps.TryDequeue(out var n)) names.Add(n);
         if (names.Count == 0 || !settings.NotifyNew) return;
-        var text = string.Join(", ", names.Take(4)) + (names.Count > 4 ? $" i još {names.Count - 4}" : "");
-        tray.ShowBalloonTip(8000, names.Count == 1 ? "Nova aplikacija na mreži" : "Nove aplikacije na mreži", text, ToolTipIcon.Info);
+        var text = string.Join(", ", names.Take(4)) + (names.Count > 4 ? $" and {names.Count - 4} more" : "");
+        tray.ShowBalloonTip(8000, names.Count == 1 ? "New app on the network" : "New apps on the network", text, ToolTipIcon.Info);
     }
 
     void SendData()
@@ -141,11 +141,11 @@ public sealed class MainForm : Form
             case "ready": ready = sendFull = true; iconsSent.Clear(); await SendSettings(); SendData(); await SendRules(); break;
             case "expand": expanded = root.GetProperty("value").GetString(); SendData(); break;
             case "blockApp":
-                var app = monitor.Find(Arg()) ?? throw new InvalidOperationException("Aplikacija nije pronađena.");
+                var app = monitor.Find(Arg()) ?? throw new InvalidOperationException("App not found.");
                 await Task.Run(() => blocker.BlockApp(app.Path, app.Name));
-                await SendRules($"Blokirano: {app.Name}"); break;
-            case "blockIp": var ip = Arg(); await Task.Run(() => blocker.BlockAddress(ip)); await SendRules($"Blokirano: {ip.Trim()}"); break;
-            case "unblock": var id = Arg(); await Task.Run(() => blocker.Unblock(id)); await SendRules("Odblokirano"); break;
+                await SendRules($"Blocked: {app.Name}"); break;
+            case "blockIp": var ip = Arg(); await Task.Run(() => blocker.BlockAddress(ip)); await SendRules($"Blocked: {ip.Trim()}"); break;
+            case "unblock": var id = Arg(); await Task.Run(() => blocker.Unblock(id)); await SendRules("Unblocked"); break;
             case "set":
                 var v = root.GetProperty("value");
                 try { await Change(v.GetProperty("key").GetString()!, v.GetProperty("to")); }
@@ -163,7 +163,7 @@ public sealed class MainForm : Form
             "closeToTray" => settings with { CloseToTray = to.GetBoolean() },
             "notifyNew" => settings with { NotifyNew = to.GetBoolean() },
             "bits" => settings with { Bits = to.GetBoolean() },
-            _ => throw new InvalidOperationException("Nepoznata postavka."),
+            _ => throw new InvalidOperationException("Unknown setting."),
         };
         settings.Save(DataDir);
         ApplyTheme();
@@ -192,7 +192,7 @@ public sealed class MainForm : Form
         catch (Exception ex) // last stop before the UI: whatever failed, the user has to see it
         {
             if (ready) Send(new { type = "error", text = ex.Message });
-            else { MessageBox.Show("NetTurnstile se ne može pokrenuti:\n" + ex.Message, "NetTurnstile", MessageBoxButtons.OK, MessageBoxIcon.Error); exiting = true; Close(); }
+            else { MessageBox.Show("NetTurnstile could not start:\n" + ex.Message, "NetTurnstile", MessageBoxButtons.OK, MessageBoxIcon.Error); exiting = true; Close(); }
         }
     }
 

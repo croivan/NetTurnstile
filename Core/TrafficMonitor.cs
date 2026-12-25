@@ -35,8 +35,8 @@ public sealed class TrafficMonitor(IAppResolver resolver, string dataDir)
     /// <summary>Raised once per app, the first time it is ever seen on the network.</summary>
     public event Action<string>? NewApp;
 
-    string KnownFile => Path.Combine(dataDir, "poznate-aplikacije.json");
-    string UsageFile(DateOnly d) => Path.Combine(dataDir, $"potrosnja-{d:yyyy-MM-dd}.json");
+    string KnownFile => Path.Combine(dataDir, "known-apps.json");
+    string UsageFile(DateOnly d) => Path.Combine(dataDir, $"usage-{d:yyyy-MM-dd}.json");
 
     public void Load()
     {
@@ -49,10 +49,10 @@ public sealed class TrafficMonitor(IAppResolver resolver, string dataDir)
             if (!File.Exists(file)) return;
             Dictionary<string, Usage>? saved;
             try { saved = JsonSerializer.Deserialize<Dictionary<string, Usage>>(File.ReadAllText(file)); }
-            catch (JsonException) { File.Move(file, file + ".neispravno", true); return; }
+            catch (JsonException) { File.Move(file, file + ".invalid", true); return; }
             if (saved != null) known.UnionWith(saved.Keys);
             foreach (var (id, u) in saved ?? [])
-                apps[id] = new App { Info = new AppInfo(id, u.Name, u.Path, null, null), TodayDown = u.Down, TodayUp = u.Up };
+                apps[id] = new App { Info = resolver.FromSaved(id, u.Name, u.Path), TodayDown = u.Down, TodayUp = u.Up };
         }
     }
 
@@ -80,7 +80,7 @@ public sealed class TrafficMonitor(IAppResolver resolver, string dataDir)
             {
                 var info = resolver.Resolve(e.Pid);
                 if (!apps.TryGetValue(info.Id, out app)) apps[info.Id] = app = new App { Info = info };
-                app.Info = info; // entries restored from disk have no icon yet
+                app.Info = info;
                 byPid[e.Pid] = app;
                 if (info.Path != "" && known.Add(info.Id)) NewApp?.Invoke(info.Name);
             }

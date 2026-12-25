@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="hr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
@@ -33,12 +33,13 @@ svg text{fill:var(--ink2);font-size:11px;font-variant-numeric:tabular-nums}
 table{width:100%;border-collapse:collapse}
 th{position:sticky;top:0;background:var(--surface);z-index:1;text-align:left;font-weight:500;color:var(--ink2);font-size:12px;padding:8px 12px;border-bottom:1px solid var(--border)}
 td{padding:6px 12px;border-bottom:1px solid var(--grid)}
+#apps{table-layout:fixed}#apps th:nth-child(n+2){width:116px}#apps th:last-child{width:124px}
 .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 tr.app{cursor:pointer}tr.app:hover{background:var(--hover)}
 .who{display:flex;align-items:center;gap:10px;min-width:0}
 .who img,.who i{width:20px;height:20px;flex:none}
 .who i{border-radius:5px;background:var(--grid)}
-.who span{overflow:hidden;text-overflow:ellipsis}
+.who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .arrow{width:10px;color:var(--ink2);flex:none}
 .sub{color:var(--ink2);font-size:12px}
 tr.conn td{padding:4px 12px;font-size:13px;background:var(--page)}
@@ -62,40 +63,40 @@ dialog div{display:flex;justify-content:flex-end;gap:8px}
 <body>
 <section class="card top">
   <div class="now">
-    <div><small><span class="key" style="background:var(--down)"></span>Preuzimanje</small><b id="nd">–</b></div>
-    <div><small><span class="key" style="background:var(--up)"></span>Slanje</small><b id="nu">–</b></div>
-    <div style="margin-left:auto;text-align:right"><small>Danas ukupno (dok je NetTurnstile uključen)</small><b id="td" style="font-size:18px">–</b></div>
+    <div><small><span class="key" style="background:var(--down)"></span>Download</small><b id="nd">–</b></div>
+    <div><small><span class="key" style="background:var(--up)"></span>Upload</small><b id="nu">–</b></div>
+    <div style="margin-left:auto;text-align:right"><small>Total today (while NetTurnstile is running)</small><b id="td" style="font-size:18px">–</b></div>
   </div>
-  <div class="plot" id="plot"><svg id="svg" role="img" aria-label="Promet u zadnjih 5 minuta"></svg><div class="tip" id="tip" hidden></div></div>
+  <div class="plot" id="plot"><svg id="svg" role="img" aria-label="Traffic in the last 5 minutes"></svg><div class="tip" id="tip" hidden></div></div>
 </section>
 <div class="bar" role="tablist">
-  <button class="tab" role="tab" id="tApps" aria-selected="true">Aplikacije</button>
-  <button class="tab" role="tab" id="tRules" aria-selected="false">Blokirano</button>
-  <button class="tab" role="tab" id="tSet" aria-selected="false">Postavke</button>
-  <input id="q" placeholder="Traži aplikaciju" aria-label="Traži aplikaciju">
-  <button id="sort" title="Promijeni redoslijed">Poredak: danas</button>
-  <form id="ipForm" hidden style="display:flex;gap:8px;flex:1"><input id="ip" placeholder="IP adresa ili raspon, npr. 203.0.113.0/24" aria-label="Adresa za blokiranje"><button>Blokiraj adresu</button></form>
+  <button class="tab" role="tab" id="tApps" aria-selected="true">Apps</button>
+  <button class="tab" role="tab" id="tRules" aria-selected="false">Blocked</button>
+  <button class="tab" role="tab" id="tSet" aria-selected="false">Settings</button>
+  <input id="q" placeholder="Search apps" aria-label="Search apps">
+  <button id="sort" title="Change the order">Sort: today</button>
+  <form id="ipForm" hidden style="display:flex;gap:8px;flex:1"><input id="ip" placeholder="IP address or range, e.g. 203.0.113.0/24" aria-label="Address to block"><button>Block address</button></form>
 </div>
 <section class="card list" id="list">
-  <table id="apps"><thead><tr><th>Aplikacija</th><th class="n">Preuzima</th><th class="n">Šalje</th><th class="n">Danas</th><th></th></tr></thead><tbody id="rows"></tbody></table>
-  <div class="empty" id="wait">Čekam prvi promet…</div>
-  <table id="rules" hidden><thead><tr><th>Blokirano</th><th>Vrsta</th><th></th></tr></thead><tbody id="ruleRows"></tbody></table>
-  <div class="empty" id="noRules" hidden>Ništa nije blokirano.</div>
+  <table id="apps"><thead><tr><th>App</th><th class="n">Download</th><th class="n">Upload</th><th class="n">Today</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+  <div class="empty" id="wait">Waiting for the first traffic…</div>
+  <table id="rules" hidden><thead><tr><th>Blocked</th><th>Type</th><th></th></tr></thead><tbody id="ruleRows"></tbody></table>
+  <div class="empty" id="noRules" hidden>Nothing is blocked.</div>
   <div class="set" id="settings" hidden>
-    <label><span><b>Tema</b><span class="sub">Vrijedi i za naslovnu traku.</span></span><select id="s_theme"><option value="system">Kao Windows</option><option value="light">Svijetla</option><option value="dark">Tamna</option></select></label>
-    <label><span><b>Pokreni s Windowsima</b><span class="sub">Pokreće se tiho, kao ikona pokraj sata.</span></span><input type="checkbox" id="s_autostart"></label>
-    <label><span><b>Zatvaranjem prozora nastavi pratiti</b><span class="sub">NetTurnstile ostaje kao ikona pokraj sata. Ugasiš ga desnim klikom na ikonu → Izlaz.</span></span><input type="checkbox" id="s_closeToTray"></label>
-    <label><span><b>Obavijesti o novim aplikacijama</b><span class="sub">Kad se neki program prvi put spoji na mrežu.</span></span><input type="checkbox" id="s_notifyNew"></label>
-    <label><span><b>Brzina u megabitima (Mbit/s)</b><span class="sub">Kao kod pružatelja interneta. Isključeno: MB/s.</span></span><input type="checkbox" id="s_bits"></label>
+    <label><span><b>Theme</b><span class="sub">Also applies to the title bar.</span></span><select id="s_theme"><option value="system">Same as Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    <label><span><b>Start with Windows</b><span class="sub">Starts quietly as an icon next to the clock.</span></span><input type="checkbox" id="s_autostart"></label>
+    <label><span><b>Keep monitoring when the window is closed</b><span class="sub">NetTurnstile stays next to the clock. To quit, right-click its icon and choose Exit.</span></span><input type="checkbox" id="s_closeToTray"></label>
+    <label><span><b>Notify me about new apps</b><span class="sub">When a program uses the network for the first time.</span></span><input type="checkbox" id="s_notifyNew"></label>
+    <label><span><b>Show speed in megabits (Mbit/s)</b><span class="sub">The unit internet providers use. Off: MB/s.</span></span><input type="checkbox" id="s_bits"></label>
     <p id="ver"></p>
   </div>
 </section>
 <div class="msg" id="msg" role="status" hidden></div>
-<dialog id="dlg"><h2 id="dh"></h2><p id="dp"></p><div><button id="no">Odustani</button><button id="yes" class="danger">Blokiraj</button></div></dialog>
+<dialog id="dlg"><h2 id="dh"></h2><p id="dp"></p><div><button id="no">Cancel</button><button id="yes" class="danger">Block</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id), send=(cmd,value)=>window.chrome.webview.postMessage({cmd,value});
 const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
-const nf=new Intl.NumberFormat('hr',{maximumFractionDigits:1});
+const nf=new Intl.NumberFormat('en',{maximumFractionDigits:1});
 const size=b=>{const u=['B','KB','MB','GB','TB'];let i=0;while(b>=1000&&i<4){b/=1000;i++}return nf.format(i?b:Math.round(b))+' '+u[i]};
 let bits=false;
 const rate=b=>{if(!b)return '0';if(!bits)return size(b)+'/s';const u=['bit/s','kbit/s','Mbit/s','Gbit/s'];let i=0;b*=8;while(b>=1000&&i<3){b/=1000;i++}return nf.format(b)+' '+u[i]};
@@ -124,7 +125,7 @@ function drawChart(){
   const end=chart.at(-1)?.[0]??0,x=t=>L+w*(1-(end-t)/299),y=v=>T+h*(1-v/top);
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.replaceChildren();
   for(const f of [0,.5,1]){svg.append(S('line',{x1:L,x2:W-R,y1:y(top*f),y2:y(top*f),stroke:f?'var(--grid)':'var(--axis)'}),S('text',{x:L-8,y:y(top*f)+4,'text-anchor':'end'},f?rate(top*f):'0'))}
-  for(let m=5;m>=0;m--)svg.append(S('text',{x:x(end-m*60+(m===5?1:0)),y:H-4,'text-anchor':m===5?'start':m?'middle':'end'},m?`prije ${m} min`:'sada'));
+  for(let m=5;m>=0;m--)svg.append(S('text',{x:x(end-m*60+(m===5?1:0)),y:H-4,'text-anchor':m===5?'start':m?'middle':'end'},m?`${m} min ago`:'now'));
   if(chart.length>1)[[1,'var(--down)'],[2,'var(--up)']].forEach(([i,c])=>{
     const pts=chart.map(p=>`${x(p[0]).toFixed(1)},${y(p[i]).toFixed(1)}`).join(' L');
     svg.append(S('path',{d:`M${x(chart[0][0])},${y(0)} L${pts} L${x(end)},${y(0)}Z`,fill:c,opacity:.1}),S('path',{d:'M'+pts,fill:'none',stroke:c,'stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round'}))});
@@ -134,31 +135,31 @@ function drawChart(){
   svg.append(S('line',{x1:px,x2:px,y1:T,y2:T+h,stroke:'var(--axis)'}));
   [[1,'var(--down)'],[2,'var(--up)']].forEach(([i,c])=>svg.append(S('circle',{cx:px,cy:y(p[i]),r:4,fill:c,stroke:'var(--surface)','stroke-width':2})));
   const line=(c,n,v)=>{const d=el('div'),k=el('span','key');k.style.background=c;d.append(k,`${n} ${rate(v)}`);return d};
-  tip.replaceChildren(el('div','sub',new Date(p[0]*1000).toLocaleTimeString('hr')),line('var(--down)','Preuzimanje',p[1]),line('var(--up)','Slanje',p[2]));
+  tip.replaceChildren(el('div','sub',new Date(p[0]*1000).toLocaleTimeString('en-GB')),line('var(--down)','Download',p[1]),line('var(--up)','Upload',p[2]));
   tip.hidden=false;tip.style.left=(px>W/2?px-tip.offsetWidth-10:px+10)+'px';
 }
 $('plot').onmousemove=e=>{hoverX=e.clientX-$('plot').getBoundingClientRect().left;drawChart()};
 $('plot').onmouseleave=()=>{hoverX=null;drawChart()};addEventListener('resize',drawChart);
 
-const ipText='Nijedan program na ovom računalu više se neće moći spojiti na tu adresu, ni ona na ovo računalo. Ako je to uređaj s kojeg koristiš RDP ili T3 Code, izgubit ćeš vezu.';
+const ipText='No program on this PC will be able to reach this address, and it won’t be able to reach this PC. If it is a device you use for remote access, you will lose that connection.';
 const ruleFor=(kind,v)=>rules.find(r=>r.kind===kind&&r.value.toLowerCase()===v.toLowerCase());
 function ask(title,text,go){$('dh').textContent=title;$('dp').textContent=text;$('yes').onclick=()=>{$('dlg').close();go()};$('dlg').showModal();$('no').focus()}
 $('no').onclick=()=>$('dlg').close();
-function blockBtn(b,rule,locked){const t=rule?'Odblokiraj':'Blokiraj';if(b.textContent!==t)b.textContent=t;b.disabled=!!locked&&!rule;b.title=locked||''}
+function blockBtn(b,rule,locked){const t=rule?'Unblock':'Block';if(b.textContent!==t)b.textContent=t;b.disabled=!!locked&&!rule;b.title=locked||''}
 
 function makeRow(a){
-  const tr=el('tr','app');tr.tabIndex=0;const td=el('td'),who=el('div','who'),ar=el('span','arrow'),ic=el('i'),nm=el('span'),bd=el('span','badge','⛔ Blokirano');
+  const tr=el('tr','app');tr.tabIndex=0;const td=el('td'),who=el('div','who'),ar=el('span','arrow'),ic=el('i'),nm=el('span'),bd=el('span','badge','⛔ Blocked');
   who.append(ar,ic,nm,bd);td.append(who);const d=el('td','n'),u=el('td','n'),t=el('td','n'),x=el('td','n'),b=el('button');x.append(b);tr.append(td,d,u,t,x);
   const toggle=()=>{open=open===a.id?null:a.id;conns.forEach(c=>c.tr.remove());conns.clear();send('expand',open);drawApps()};
   tr.onclick=toggle;tr.onkeydown=e=>{if(e.target===tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggle()}};
   b.onclick=e=>{e.stopPropagation();const cur=apps.find(y=>y.id===a.id)||a,r=ruleFor('app',cur.path);
-    r?send('unblock',r.id):ask(`Blokirati ${cur.name}?`,'Program više neće moći na internet ni primati veze. Ako se preko njega spajaš na ovo računalo, izgubit ćeš tu vezu.',()=>send('blockApp',a.id))};
+    r?send('unblock',r.id):ask(`Block ${cur.name}?`,'This program won’t be able to go online or accept connections. If you use it to connect to this PC, you will lose that connection.',()=>send('blockApp',a.id))};
   return {tr,ar,ic,nm,bd,d,u,t,b,who};
 }
 function drawApps(){
   $('wait').hidden=tab!=='apps'||apps.length>0;const q=$('q').value.trim().toLowerCase(),body=$('rows');
   const shown=apps.filter(a=>!q||a.name.toLowerCase().includes(q)||a.path.toLowerCase().includes(q));
-  const v=a=>byToday?a.todayDown+a.todayUp:a.down+a.up;shown.sort((a,b)=>v(b)-v(a)||a.name.localeCompare(b.name,'hr'));
+  const v=a=>byToday?a.todayDown+a.todayUp:a.down+a.up;shown.sort((a,b)=>v(b)-v(a)||a.name.localeCompare(b.name,'en'));
   const ids=new Set(shown.map(a=>a.id));rows.forEach((r,id)=>{if(!ids.has(id)){r.tr.remove();rows.delete(id);if(id===open){conns.forEach(c=>c.tr.remove());conns.clear()}}});
   const freeze=body.matches(':hover');let prev=null;
   for(const a of shown){let r=rows.get(a.id);const fresh=!r;if(fresh){r=makeRow(a);rows.set(a.id,r)}
@@ -175,22 +176,22 @@ function drawConns(list){
   const base=rows.get(open);if(!base)return;const keep=new Set();let at=base.tr;
   for(const c of list){const k=c.ip+c.port+c.proto;keep.add(k);let r=conns.get(k);
     if(!r){const tr=el('tr','conn'),a=el('td'),h=el('div'),s=el('div','sub'),d=el('td','n'),u=el('td','n'),t=el('td','n'),x=el('td','n'),b=el('button');a.append(h,s);x.append(b);tr.append(a,d,u,t,x);
-      b.onclick=()=>{const z=ruleFor('ip',c.ip);z?send('unblock',z.id):ask(`Blokirati ${c.ip}?`,ipText,()=>send('blockIp',c.ip))};
+      b.onclick=()=>{const z=ruleFor('ip',c.ip);z?send('unblock',z.id):ask(`Block ${c.ip}?`,ipText,()=>send('blockIp',c.ip))};
       r={tr,h,s,d,u,t,b};conns.set(k,r);at.after(tr)}
     r.h.textContent=c.host||c.ip;r.s.textContent=(c.host?c.ip+' · ':'')+c.proto+' '+c.port;r.d.textContent=rate(c.down);r.u.textContent=rate(c.up);r.t.textContent=size(c.total);blockBtn(r.b,ruleFor('ip',c.ip));at=r.tr}
   conns.forEach((r,k)=>{if(!keep.has(k)){r.tr.remove();conns.delete(k)}});
 }
 function drawRules(){
-  $('tRules').textContent=`Blokirano (${rules.length})`;$('noRules').hidden=tab!=='rules'||rules.length>0;$('rules').hidden=tab!=='rules'||!rules.length;
-  $('ruleRows').replaceChildren(...rules.map(r=>{const tr=el('tr'),a=el('td'),x=el('td','n'),b=el('button','', 'Odblokiraj');a.append(el('div','',r.name));if(r.kind==='app')a.append(el('div','sub',r.value));b.onclick=()=>send('unblock',r.id);x.append(b);tr.append(a,el('td','',r.kind==='app'?'Aplikacija':'Adresa'),x);return tr}));
+  $('tRules').textContent=`Blocked (${rules.length})`;$('noRules').hidden=tab!=='rules'||rules.length>0;$('rules').hidden=tab!=='rules'||!rules.length;
+  $('ruleRows').replaceChildren(...rules.map(r=>{const tr=el('tr'),a=el('td'),x=el('td','n'),b=el('button','', 'Unblock');a.append(el('div','',r.name));if(r.kind==='app')a.append(el('div','sub',r.value));b.onclick=()=>send('unblock',r.id);x.append(b);tr.append(a,el('td','',r.kind==='app'?'App':'Address'),x);return tr}));
 }
 function show(t){tab=t;$('tApps').setAttribute('aria-selected',t==='apps');$('tRules').setAttribute('aria-selected',t==='rules');$('tSet').setAttribute('aria-selected',t==='settings');$('settings').hidden=t!=='settings';$('apps').hidden=$('q').hidden=$('sort').hidden=t!=='apps';$('ipForm').hidden=t!=='rules';drawApps();drawRules()}
 $('tApps').onclick=()=>show('apps');$('tRules').onclick=()=>show('rules');$('tSet').onclick=()=>show('settings');
 $('s_theme').onchange=e=>send('set',{key:'theme',to:e.target.value});
 for(const k of ['autostart','closeToTray','notifyNew','bits'])$('s_'+k).onchange=e=>send('set',{key:k,to:e.target.checked});
 $('q').oninput=drawApps;
-$('sort').onclick=()=>{byToday=!byToday;$('sort').textContent='Poredak: '+(byToday?'danas':'sada');drawApps()};
-$('ipForm').onsubmit=e=>{e.preventDefault();const v=$('ip').value.trim();if(v)ask(`Blokirati ${v}?`,ipText,()=>{send('blockIp',v);$('ip').value=''})};
+$('sort').onclick=()=>{byToday=!byToday;$('sort').textContent='Sort: '+(byToday?'today':'now');drawApps()};
+$('ipForm').onsubmit=e=>{e.preventDefault();const v=$('ip').value.trim();if(v)ask(`Block ${v}?`,ipText,()=>{send('blockIp',v);$('ip').value=''})};
 send('ready');
 </script>
 </body>

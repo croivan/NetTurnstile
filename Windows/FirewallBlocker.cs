@@ -36,7 +36,7 @@ public sealed class FirewallBlocker : IBlocker
 
     public void BlockApp(string path, string name)
     {
-        if (!File.Exists(path)) throw new InvalidOperationException("Program više nije na toj putanji.");
+        if (!File.Exists(path)) throw new InvalidOperationException("The program is no longer at that location.");
         if (WindowsAppResolver.ProtectedReason(path) is { } why) throw new InvalidOperationException(why);
         Add("app", path, name, r => r.ApplicationName = path);
     }
@@ -45,11 +45,11 @@ public sealed class FirewallBlocker : IBlocker
     {
         address = address.Trim();
         if (!address.Contains('/') && IPAddress.TryParse(address, out var one)) address = $"{one}/{(one.GetAddressBytes().Length * 8)}";
-        if (!IPNetwork.TryParse(address, out var net)) throw new InvalidOperationException("Upiši ispravnu IP adresu, npr. 203.0.113.5 ili 203.0.113.0/24.");
+        if (!IPNetwork.TryParse(address, out var net)) throw new InvalidOperationException("Enter a valid IP address, such as 203.0.113.5 or 203.0.113.0/24.");
         var v4 = net.BaseAddress.GetAddressBytes().Length == 4;
-        if (net.PrefixLength < (v4 ? 8 : 16)) throw new InvalidOperationException("Raspon je preširok, blokirao bi velik dio interneta.");
+        if (net.PrefixLength < (v4 ? 8 : 16)) throw new InvalidOperationException("That range is too wide. It would block a large part of the internet.");
         foreach (var ip in Essential())
-            if (net.Contains(ip)) throw new InvalidOperationException($"Raspon sadrži {ip} (ovo računalo, usmjerivač ili DNS), pa bi ostao bez interneta.");
+            if (net.Contains(ip)) throw new InvalidOperationException($"That includes {ip} (this PC, your router or DNS), so you would lose your connection.");
         var single = net.PrefixLength == (v4 ? 32 : 128);
         var value = single ? net.BaseAddress.ToString() : net.ToString();
         Add("ip", value, value, r => r.RemoteAddresses = value);
@@ -71,7 +71,7 @@ public sealed class FirewallBlocker : IBlocker
         lock (gate)
         {
             if (List().Any(r => r.Kind == kind && r.Value.Equals(value, StringComparison.OrdinalIgnoreCase)))
-                throw new InvalidOperationException("To je već blokirano.");
+                throw new InvalidOperationException("That is already blocked.");
             var id = Guid.NewGuid().ToString("N")[..12];
             dynamic policy = Create("HNetCfg.FwPolicy2");
             try
@@ -99,7 +99,7 @@ public sealed class FirewallBlocker : IBlocker
     {
         lock (gate)
         {
-            if (List().All(r => r.Id != id)) throw new InvalidOperationException("To pravilo više ne postoji.");
+            if (List().All(r => r.Id != id)) throw new InvalidOperationException("That rule no longer exists.");
             Remove(Create("HNetCfg.FwPolicy2"), id);
             cache = null;
         }

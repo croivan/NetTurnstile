@@ -8,13 +8,22 @@ namespace NetTurnstile.Windows;
 
 public sealed class WindowsAppResolver : IAppResolver
 {
+    static readonly AppInfo SystemApp = new("system", "Windows (system)", "", null, "Part of Windows, can't be blocked here.");
+    static readonly AppInfo Unknown = new("unknown", "Unknown app", "", null, "The program has already closed, so its location is unknown.");
     readonly Dictionary<string, AppInfo> byPath = [];
 
     public AppInfo Resolve(int pid)
     {
-        if (pid is 0 or 4) return new AppInfo("system", "Windows (sustav)", "", null, "Dio Windowsa, ne može se blokirati ovdje.");
+        if (pid is 0 or 4) return SystemApp;
         var path = GetPath(pid);
-        if (path == null) return new AppInfo("unknown", "Nepoznata aplikacija", "", null, "Program se već zatvorio pa mu se ne zna putanja.");
+        return path == null ? Unknown : FromPath(path);
+    }
+
+    public AppInfo FromSaved(string id, string name, string path) =>
+        id == SystemApp.Id ? SystemApp : path == "" ? Unknown : File.Exists(path) ? FromPath(path) : new AppInfo(id, name, path, null, "This program is no longer at its original location.");
+
+    AppInfo FromPath(string path)
+    {
         var id = path.ToLowerInvariant();
         if (byPath.TryGetValue(id, out var known)) return known;
         var name = Path.GetFileNameWithoutExtension(path);
@@ -25,7 +34,7 @@ public sealed class WindowsAppResolver : IAppResolver
         }
         catch (FileNotFoundException) { }
         var locked = ProtectedReason(path);
-        if (Path.GetFileName(id) == "svchost.exe") name = "Windows servisi";
+        if (Path.GetFileName(id) == "svchost.exe") name = "Windows services";
         return byPath[id] = new AppInfo(id, name, path, Icon(path), locked);
     }
 
@@ -35,7 +44,7 @@ public sealed class WindowsAppResolver : IAppResolver
         var sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
         if (!path.StartsWith(sys + "\\", StringComparison.OrdinalIgnoreCase)) return null;
         return Path.GetFileName(path).ToLowerInvariant() is "svchost.exe" or "lsass.exe" or "services.exe" or "wininit.exe"
-            ? "Zaštićeno: blokiranje bi prekinulo internet i RDP." : null;
+            ? "Protected: blocking it would cut your internet and Remote Desktop." : null;
     }
 
     static string? Icon(string path)
