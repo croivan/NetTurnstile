@@ -8,6 +8,18 @@ public sealed record AppSettings
     public bool CloseToTray { get; init; }
     public bool NotifyNew { get; init; } = true;
     public bool Bits { get; init; }
+    public bool Compact { get; init; }
+    public string SortKey { get; init; } = "today"; // name, down, up, today, conns
+    public bool SortDesc { get; init; } = true;
+    public int ChartRange { get; init; } = 300; // seconds
+    public double MonthlyLimitGb { get; init; } // 0 = no limit
+    public int KeepDays { get; init; } = 90; // 0 = forever
+
+    /// <summary>The last limit warning shown, as "2026-12:80", so each level is announced once a month.</summary>
+    public string LimitAlert { get; init; } = "";
+
+    /// <summary>Left, top, width, height and 1 when maximized.</summary>
+    public int[]? Window { get; init; }
 
     static string FileIn(string dir) => Path.Combine(dir, "settings.json");
 

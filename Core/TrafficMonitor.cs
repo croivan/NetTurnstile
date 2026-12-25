@@ -4,9 +4,9 @@ using System.Text.Json;
 namespace NetTurnstile.Core;
 
 /// <summary>Turns raw network events into per-app rates, daily totals and connections.</summary>
-public sealed class TrafficMonitor(IAppResolver resolver, string dataDir)
+public sealed class TrafficMonitor(IAppResolver resolver, UsageStore store, string dataDir)
 {
-    const int ChartSeconds = 300;
+    const int ChartSeconds = 3600;
     static readonly TimeSpan ConnectionLifetime = TimeSpan.FromMinutes(5);
     static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(10);
 
@@ -21,7 +21,6 @@ public sealed class TrafficMonitor(IAppResolver resolver, string dataDir)
         public long SecDown, SecUp, RateDown, RateUp, TodayDown, TodayUp;
         public readonly Dictionary<(IPAddress, int, bool), Conn> Conns = [];
     }
-    public sealed record Usage(string Name, string Path, long Down, long Up);
 
     readonly Lock gate = new();
     readonly Dictionary<int, App> byPid = [];
@@ -31,12 +30,15 @@ public sealed class TrafficMonitor(IAppResolver resolver, string dataDir)
     readonly HashSet<string> known = [];
     readonly Queue<long[]> chart = new();
     DateOnly day = DateOnly.FromDateTime(DateTime.Now);
+    long nowDown, nowUp;
 
     /// <summary>Raised once per app, the first time it is ever seen on the network.</summary>
     public event Action<string>? NewApp;
 
     string KnownFile => Path.Combine(dataDir, "known-apps.json");
-    string UsageFile(DateOnly d) => Path.Combine(dataDir, $"usage-{d:yyyy-MM-dd}.json");
+
+    /// <summary>Bytes per second, down and up, during the last full second.</summary>
+    public (long Down, long Up) Speed { get { lock (gate) return (nowDown, nowUp); } }
 
     public void Load()
     {
@@ -45,32 +47,25 @@ public sealed class TrafficMonitor(IAppResolver resolver, string dataDir)
             if (File.Exists(KnownFile))
                 try { known.UnionWith(JsonSerializer.Deserialize<string[]>(File.ReadAllText(KnownFile)) ?? []); }
                 catch (JsonException) { File.Delete(KnownFile); }
-            var file = UsageFile(day);
-            if (!File.Exists(file)) return;
-            Dictionary<string, Usage>? saved;
-            try { saved = JsonSerializer.Deserialize<Dictionary<string, Usage>>(File.ReadAllText(file)); }
-            catch (JsonException) { File.Move(file, file + ".invalid", true); return; }
-            if (saved != null) known.UnionWith(saved.Keys);
-            foreach (var (id, u) in saved ?? [])
+            foreach (var (id, u) in store.Read(day, false))
+            {
+                known.Add(id);
                 apps[id] = new App { Info = resolver.FromSaved(id, u.Name, u.Path), TodayDown = u.Down, TodayUp = u.Up };
+            }
         }
     }
 
     public void Save()
     {
-        string json, knownJson, file;
-        lock (gate)
-        {
-            file = UsageFile(day);
-            knownJson = JsonSerializer.Serialize(known);
-            json = JsonSerializer.Serialize(apps.Where(a => a.Value.TodayDown + a.Value.TodayUp > 0)
-                .ToDictionary(a => a.Key, a => new Usage(a.Value.Info.Name, a.Value.Info.Path, a.Value.TodayDown, a.Value.TodayUp)));
-        }
-        Directory.CreateDirectory(dataDir);
-        File.WriteAllText(file + ".tmp", json);
-        File.Move(file + ".tmp", file, true);
+        DateOnly date; Dictionary<string, Usage> usage; string knownJson;
+        lock (gate) { date = day; usage = Today(); knownJson = JsonSerializer.Serialize(known); }
+        store.Write(date, usage);
         File.WriteAllText(KnownFile, knownJson);
     }
+
+    /// <summary>Call with the lock held.</summary>
+    Dictionary<string, Usage> Today() => apps.Where(a => a.Value.TodayDown + a.Value.TodayUp > 0)
+        .ToDictionary(a => a.Key, a => new Usage(a.Value.Info.Name, a.Value.Info.Path, a.Value.TodayDown, a.Value.TodayUp));
 
     public void OnTraffic(NetEvent e)
     {
@@ -120,6 +115,7 @@ public sealed class TrafficMonitor(IAppResolver resolver, string dataDir)
                     if (now - c.Last > ConnectionLifetime) a.Conns.Remove(k);
                 }
             }
+            (nowDown, nowUp) = (down, up);
             chart.Enqueue([DateTimeOffset.UtcNow.ToUnixTimeSeconds(), down, up]);
             while (chart.Count > ChartSeconds) chart.Dequeue();
 
@@ -138,6 +134,55 @@ public sealed class TrafficMonitor(IAppResolver resolver, string dataDir)
     }
 
     public AppInfo? Find(string id) { lock (gate) return apps.GetValueOrDefault(id)?.Info; }
+
+    /// <summary>Totals for the last <paramref name="days"/> days, today included.</summary>
+    public UsageReport History(int days)
+    {
+        DateOnly today; IReadOnlyDictionary<string, Usage> live;
+        lock (gate) { today = day; live = Today(); }
+        var list = new List<DayTotal>();
+        var total = new Dictionary<string, Usage>();
+        for (var d = today.AddDays(1 - days); d <= today; d = d.AddDays(1))
+        {
+            var usage = d == today ? live : store.Read(d, true);
+            list.Add(new DayTotal(d, usage.Values.Sum(u => u.Down), usage.Values.Sum(u => u.Up)));
+            foreach (var (id, u) in usage) // the newest name wins, an update may have renamed the app
+                total[id] = total.TryGetValue(id, out var sum) ? u with { Down = sum.Down + u.Down, Up = sum.Up + u.Up } : u;
+        }
+        return new UsageReport(list, total);
+    }
+
+    public (long Down, long Up) MonthTotal()
+    {
+        int dayOfMonth;
+        lock (gate) dayOfMonth = day.Day;
+        var days = History(dayOfMonth).Days;
+        return (days.Sum(d => d.Down), days.Sum(d => d.Up));
+    }
+
+    /// <summary>Writes every saved day to a CSV file and returns the number of rows.</summary>
+    public int ExportCsv(string file)
+    {
+        DateOnly today; IReadOnlyDictionary<string, Usage> live;
+        lock (gate) { today = day; live = Today(); }
+        var days = store.Days().Where(d => d < today).Select(d => (d, store.Read(d, true))).Append((today, live));
+        return UsageStore.WriteCsv(file, days);
+    }
+
+    /// <summary>Deletes days older than <paramref name="keepDays"/>. Zero keeps everything.</summary>
+    public int Prune(int keepDays)
+    {
+        if (keepDays <= 0) return 0;
+        DateOnly oldest;
+        lock (gate) oldest = day.AddDays(-keepDays);
+        return store.Delete(d => d < oldest);
+    }
+
+    public void ClearHistory()
+    {
+        lock (gate) foreach (var a in apps.Values) a.TodayDown = a.TodayUp = 0;
+        store.Delete(_ => true);
+    }
 
     /// <summary>Icons are sent only once per app; expandedId selects whose connections to include.</summary>
     public object Snapshot(string? expandedId, HashSet<string> iconsSent, bool fullChart)

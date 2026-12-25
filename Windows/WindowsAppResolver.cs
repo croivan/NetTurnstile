@@ -11,6 +11,7 @@ public sealed class WindowsAppResolver : IAppResolver
     static readonly AppInfo SystemApp = new("system", "Windows (system)", "", null, "Part of Windows, can't be blocked here.");
     static readonly AppInfo Unknown = new("unknown", "Unknown app", "", null, "The program has already closed, so its location is unknown.");
     readonly Dictionary<string, AppInfo> byPath = [];
+    readonly Lock gate = new(); // traffic arrives on its own thread while the window asks about saved apps
 
     public AppInfo Resolve(int pid)
     {
@@ -25,7 +26,7 @@ public sealed class WindowsAppResolver : IAppResolver
     AppInfo FromPath(string path)
     {
         var id = path.ToLowerInvariant();
-        if (byPath.TryGetValue(id, out var known)) return known;
+        lock (gate) if (byPath.TryGetValue(id, out var known)) return known;
         var name = Path.GetFileNameWithoutExtension(path);
         try
         {
@@ -35,7 +36,8 @@ public sealed class WindowsAppResolver : IAppResolver
         catch (FileNotFoundException) { }
         var locked = ProtectedReason(path);
         if (Path.GetFileName(id) == "svchost.exe") name = "Windows services";
-        return byPath[id] = new AppInfo(id, name, path, Icon(path), locked);
+        var info = new AppInfo(id, name, path, Icon(path), locked);
+        lock (gate) return byPath[id] = info;
     }
 
     /// <summary>Blocking these would cut DNS, Remote Desktop or sign-in, so the app refuses.</summary>

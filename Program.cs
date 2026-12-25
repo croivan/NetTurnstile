@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using NetTurnstile.Core;
 using NetTurnstile.Windows;
@@ -6,27 +7,70 @@ namespace NetTurnstile;
 
 static class Program
 {
+    internal static string DataDir { get; private set; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetTurnstile");
+
     [STAThread]
     static int Main(string[] args)
     {
+        // --data <folder> keeps settings and history somewhere else, for testing or a portable copy.
+        var at = Array.IndexOf(args, "--data");
+        if (at >= 0 && at + 1 < args.Length)
+        {
+            DataDir = Path.GetFullPath(args[at + 1]);
+            args = [.. args[..at], .. args[(at + 2)..]];
+        }
         if (args is ["--selftest", var outFile, var seconds]) return SelfTest(outFile, int.Parse(seconds));
+        if (args is ["--export", var csv]) return Export(csv);
 
         using var mutex = new Mutex(true, "NetTurnstile-single-instance", out var first);
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, "NetTurnstile-show-window");
+        using var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "NetTurnstile-quit");
+        if (args.Contains("--quit")) return first ? 0 : StopRunningCopy(mutex, quit);
         if (!first) { show.Set(); return 0; } // bring the running copy to the front
+
         ApplicationConfiguration.Initialize();
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         using var form = new MainForm(args.Contains("--tray"));
-        var wait = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => { if (form.IsHandleCreated) form.BeginInvoke(form.ShowWindow); }, null, -1, false);
+        void OnUi(Action work) { if (form.IsHandleCreated) form.BeginInvoke(work); }
+        var waitShow = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => OnUi(form.ShowWindow), null, -1, false);
+        var waitQuit = ThreadPool.RegisterWaitForSingleObject(quit, (_, _) => OnUi(form.Quit), null, -1, false);
         Application.Run(form);
-        wait.Unregister(null);
+        waitShow.Unregister(null);
+        waitQuit.Unregister(null);
+        mutex.ReleaseMutex();
+        return 0;
+    }
+
+    /// <summary>Asks the running copy to save and exit, and waits until it has. Used before an update.</summary>
+    static int StopRunningCopy(Mutex mutex, EventWaitHandle quit)
+    {
+        quit.Set();
+        try { if (!mutex.WaitOne(TimeSpan.FromSeconds(15))) return 1; }
+        catch (AbandonedMutexException) { } // it ended without releasing, which still means it is gone
+        mutex.ReleaseMutex();
+        // Its files stay locked until the process itself is gone, and an update has to replace them.
+        using var self = Process.GetCurrentProcess();
+        foreach (var other in Process.GetProcessesByName(self.ProcessName))
+            using (other)
+                if (other.Id != self.Id && other.SessionId == self.SessionId) other.WaitForExit(10000);
+        return 0;
+    }
+
+    /// <summary>Writes the saved usage history to a CSV file without opening a window.</summary>
+    static int Export(string file)
+    {
+        var monitor = new TrafficMonitor(new WindowsAppResolver(), new UsageStore(DataDir), DataDir);
+        monitor.Load();
+        monitor.ExportCsv(file);
         return 0;
     }
 
     /// <summary>Collects traffic without a window and writes the result to a file.</summary>
     static int SelfTest(string outFile, int seconds)
     {
-        var monitor = new TrafficMonitor(new WindowsAppResolver(), Path.GetTempPath());
+        var temp = Path.GetTempPath();
+        var monitor = new TrafficMonitor(new WindowsAppResolver(), new UsageStore(temp), temp);
         using var source = new EtwTrafficSource();
         source.Traffic += monitor.OnTraffic; source.NameResolved += monitor.OnName; source.ProcessExited += monitor.OnExit;
         source.Start();

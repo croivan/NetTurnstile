@@ -5,193 +5,664 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <title>NetTurnstile</title>
 <style>
-:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,.10);--hover:rgba(11,11,11,.04);--down:#257de0;--up:#f47230;--crit:#dc3c3d}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.10);--hover:rgba(255,255,255,.05);--down:#338ced;--up:#e76624}}
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--off:#9c9c9c;--border:rgba(11,11,11,.10);--hover:rgba(11,11,11,.04);--press:rgba(11,11,11,.08);--down:#257de0;--up:#f47230;--crit:#dc3c3d;--warn:#fbb315}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--off:#5c5c5c;--border:rgba(255,255,255,.10);--hover:rgba(255,255,255,.05);--press:rgba(255,255,255,.10);--down:#338ced;--up:#e76624}}
 *{box-sizing:border-box}
-body{margin:0;height:100vh;display:flex;flex-direction:column;gap:12px;padding:16px;background:var(--page);color:var(--ink);font:14px/1.4 system-ui,"Segoe UI",sans-serif;overflow:hidden}
-button,input{font:inherit;color:inherit}
-button{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:4px 12px;cursor:pointer}
+body{margin:0;height:100vh;display:flex;flex-direction:column;gap:12px;padding:12px 16px 16px;background:var(--page);color:var(--ink);font:14px/1.4 system-ui,"Segoe UI",sans-serif;overflow:hidden;user-select:none}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:4px 12px;cursor:pointer;white-space:nowrap}
 button:hover:not(:disabled){background:var(--hover)}
 button:disabled{opacity:.45;cursor:default}
-button:focus-visible,input:focus-visible,tr:focus-visible{outline:2px solid var(--down);outline-offset:-2px}
+:is(button,input,select,tr):focus-visible{outline:2px solid var(--down);outline-offset:-2px}
+input[type=search],input[type=text],input[type=number],select{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:5px 10px}
 .danger{border-color:var(--crit)}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:10px}
+.sub{color:var(--ink2);font-size:12px}
+.key{display:inline-block;width:14px;height:3px;border-radius:2px;flex:none}
+.box{display:inline-block;width:10px;height:10px;border-radius:2px;flex:none}
+.c-down{background:var(--down)}.c-up{background:var(--up)}
+[hidden]{display:none!important}
+
+/* navigation */
+.nav{display:flex;align-items:center;gap:4px;flex:none}
+.tab{border-color:transparent;background:none;padding:6px 14px;color:var(--ink2);font-weight:500}
+.tab[aria-selected=true]{background:var(--surface);border-color:var(--border);color:var(--ink);font-weight:600}
+.pill{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:10px;background:var(--press);font-size:12px;font-weight:600;text-align:center}
+.mini{margin-left:auto;display:flex;gap:18px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.mini span{display:flex;align-items:center;gap:6px}
+.panel{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
+.bar{display:flex;gap:8px;align-items:center;flex:none}
+.bar .grow{flex:1;min-width:0}
+.seg{display:inline-flex;flex:none;border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--surface)}
+.seg button{border:0;border-radius:0;background:none;padding:4px 11px;color:var(--ink2)}
+.seg button+button{border-left:1px solid var(--border)}
+.seg button[aria-pressed=true]{background:var(--press);color:var(--ink);font-weight:600}
+
+/* live chart */
 .top{padding:14px 16px 8px;flex:none}
 .now{display:flex;gap:32px;align-items:flex-end;margin-bottom:6px}
 .now small{display:flex;align-items:center;gap:6px;color:var(--ink2)}
 .now b{font-size:26px;font-weight:600;line-height:1.2}
-.key{width:14px;height:3px;border-radius:2px}
+.now .seg{margin-left:auto;align-self:flex-start}
 .plot{position:relative;height:150px}
 svg{display:block;width:100%;height:100%}
 svg text{fill:var(--ink2);font-size:11px;font-variant-numeric:tabular-nums}
-.tip{position:absolute;top:4px;pointer-events:none;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:12px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.tip{position:absolute;top:4px;pointer-events:none;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:12px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.15);z-index:2}
 .tip div{display:flex;align-items:center;gap:6px}
-.bar{display:flex;gap:8px;align-items:center;flex:none}
-.bar input{flex:1;min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:5px 10px}
-.tab[aria-selected=true]{border-color:var(--ink);font-weight:600}
+.tip b{font-weight:600;font-variant-numeric:tabular-nums}
+
+/* tables */
 .list{flex:1;overflow:auto;min-height:0}
-table{width:100%;border-collapse:collapse}
-th{position:sticky;top:0;background:var(--surface);z-index:1;text-align:left;font-weight:500;color:var(--ink2);font-size:12px;padding:8px 12px;border-bottom:1px solid var(--border)}
-td{padding:6px 12px;border-bottom:1px solid var(--grid)}
-#apps{table-layout:fixed}#apps th:nth-child(n+2){width:116px}#apps th:last-child{width:124px}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{position:sticky;top:0;background:var(--surface);z-index:1;padding:0;text-align:left;font-weight:500;color:var(--ink2);font-size:12px;box-shadow:inset 0 -1px var(--border)}
+th>*{display:block;width:100%;padding:8px 12px;border:0;border-radius:0;background:none;font-size:12px;font-weight:inherit;text-align:inherit;color:inherit}
+th[aria-sort=ascending],th[aria-sort=descending]{color:var(--ink);font-weight:600}
+th i{font-style:normal;font-size:9px}
+td{padding:6px 12px;border-bottom:1px solid var(--grid);overflow:hidden;text-overflow:ellipsis}
+.compact td{padding-top:2px;padding-bottom:2px;font-size:13px}
+.compact .acts button{padding:1px 10px}.compact .who img,.compact .who .ph{width:16px;height:16px}
 .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-tr.app{cursor:pointer}tr.app:hover{background:var(--hover)}
+.w-num{width:112px}.w-today{width:172px}.w-act{width:132px}.w-type{width:120px}
+tr.app{cursor:pointer}tr.app:hover,tr.hot{background:var(--hover)}
 .who{display:flex;align-items:center;gap:10px;min-width:0}
-.who img,.who i{width:20px;height:20px;flex:none}
-.who i{border-radius:5px;background:var(--grid)}
-.who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who img,.who .ph{width:20px;height:20px;flex:none}
+.who .ph{border-radius:5px;background:var(--grid)}
+.who .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .arrow{width:10px;color:var(--ink2);flex:none}
-.sub{color:var(--ink2);font-size:12px}
-tr.conn td{padding:4px 12px;font-size:13px;background:var(--page)}
+.badge{display:inline-flex;align-items:center;gap:4px;flex:none;padding:0 7px;border:1px solid var(--crit);border-radius:10px;font-size:11px;font-weight:600}
+.badge svg{width:10px;height:10px}
+.share{display:flex;align-items:center;justify-content:flex-end;gap:10px}.share>:last-child{min-width:64px}
+.track{flex:none;width:48px;height:4px;border-radius:2px;background:var(--grid);overflow:hidden}
+.track span{display:block;height:100%;border-radius:2px;background:var(--ink2)}
+.acts{display:flex;justify-content:flex-end;gap:4px}
+.more{padding:4px 7px;border-color:transparent;background:none}
+tr.conn td{padding-top:4px;padding-bottom:4px;font-size:13px;background:var(--page)}
 tr.conn td:first-child{padding-left:52px;overflow-wrap:anywhere}
-.badge{color:var(--crit);font-size:12px;font-weight:600;flex:none}
 .empty{padding:40px;text-align:center;color:var(--ink2)}
-.set{padding:8px 20px;max-width:760px}
-.set label{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--grid);cursor:pointer}
-.set label>span{flex:1}.set label b{display:block;font-weight:500}
-.set select{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:5px 8px}
-.set input{width:18px;height:18px;accent-color:var(--down)}
-.set p{color:var(--ink2);font-size:12px}
-.msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:80%;padding:10px 16px;background:var(--ink);color:var(--page);border-radius:8px}
+@media (max-width:900px){.c-conns{display:none}.track{display:none}.w-today{width:112px}}
+
+/* menu, dialog, toast */
+.menu{position:fixed;z-index:10;min-width:210px;padding:4px;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.22)}
+.menu button{border:0;background:none;text-align:left;padding:6px 10px;border-radius:5px}
+.menu hr{width:100%;border:0;border-top:1px solid var(--grid);margin:4px 0}
+.msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:80%;padding:10px 16px;background:var(--ink);color:var(--page);border-radius:8px;z-index:11}
 dialog{border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--ink);max-width:440px;padding:20px}
 dialog::backdrop{background:rgba(0,0,0,.5)}
 dialog h2{margin:0 0 8px;font-size:17px;overflow-wrap:anywhere}dialog p{margin:0 0 16px;color:var(--ink2)}
 dialog div{display:flex;justify-content:flex-end;gap:8px}
-[hidden]{display:none!important}
+
+/* usage */
+.scroll{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.scroll>*{flex:none}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.tile{padding:12px 16px}
+.tile small{display:flex;align-items:center;gap:6px;color:var(--ink2)}
+.tile b{display:block;font-size:22px;font-weight:600;line-height:1.3}
+.meter{height:8px;margin:6px 0 4px;border-radius:4px;background:color-mix(in srgb,var(--m) 22%,var(--surface));overflow:hidden}
+.meter span{display:block;height:100%;border-radius:4px;background:var(--m)}
+.hist{padding:12px 16px 8px}
+.hist header{display:flex;align-items:center;gap:16px;margin-bottom:8px}
+.hist header b{font-weight:600;margin-right:auto}
+.hist header span{display:flex;align-items:center;gap:6px;color:var(--ink2);font-size:12px}
+.hist .plot{height:190px}
+.hist .days{max-height:230px;overflow:auto}
+#histApps th,#histDays th{position:static}
+
+/* settings */
+.set{padding:4px 20px 16px;max-width:780px}
+.set h3{margin:20px 0 2px;font-size:12px;font-weight:600;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em}
+.row{display:flex;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid var(--grid)}
+.row>label,.row>div:first-child{flex:1;min-width:0}
+.row b{display:block;font-weight:500}
+.row input[type=number]{width:92px;text-align:right}
+.sw{appearance:none;flex:none;width:36px;height:20px;margin:0;border-radius:10px;background:var(--off);position:relative;cursor:pointer;transition:background .15s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw:checked{background:var(--down)}.sw:checked::after{transform:translateX(16px)}
+.set p{color:var(--ink2);font-size:12px;margin:14px 0 0}
 </style>
 </head>
 <body>
-<section class="card top">
-  <div class="now">
-    <div><small><span class="key" style="background:var(--down)"></span>Download</small><b id="nd">–</b></div>
-    <div><small><span class="key" style="background:var(--up)"></span>Upload</small><b id="nu">–</b></div>
-    <div style="margin-left:auto;text-align:right"><small>Total today (while NetTurnstile is running)</small><b id="td" style="font-size:18px">–</b></div>
+<nav class="nav" role="tablist">
+  <button class="tab" role="tab" id="tLive" data-tab="live" aria-selected="true">Activity</button>
+  <button class="tab" role="tab" id="tUsage" data-tab="usage" aria-selected="false">Usage</button>
+  <button class="tab" role="tab" id="tRules" data-tab="rules" aria-selected="false">Blocked<span class="pill" id="ruleCount" hidden></span></button>
+  <button class="tab" role="tab" id="tSet" data-tab="settings" aria-selected="false">Settings</button>
+  <div class="mini" id="mini" hidden><span><span class="key c-down"></span><span id="md">–</span></span><span><span class="key c-up"></span><span id="mu">–</span></span></div>
+</nav>
+
+<section class="panel" id="pLive">
+  <div class="card top">
+    <div class="now">
+      <div><small><span class="key c-down"></span>Download</small><b id="nd">–</b></div>
+      <div><small><span class="key c-up"></span>Upload</small><b id="nu">–</b></div>
+      <div title="Counted while NetTurnstile is running"><small>Today</small><b id="td">–</b></div>
+      <div class="seg" id="range" role="group" aria-label="Chart range">
+        <button data-v="60">1 min</button><button data-v="300">5 min</button><button data-v="900">15 min</button><button data-v="3600">1 hour</button>
+      </div>
+    </div>
+    <div class="plot" id="plot"><svg id="svg" role="img" aria-label="Download and upload speed"></svg><div class="tip" id="tip" hidden></div></div>
   </div>
-  <div class="plot" id="plot"><svg id="svg" role="img" aria-label="Traffic in the last 5 minutes"></svg><div class="tip" id="tip" hidden></div></div>
+  <div class="bar">
+    <input class="grow" type="search" id="q" placeholder="Search apps (Ctrl+F)" aria-label="Search apps">
+    <div class="seg" id="filter" role="group" aria-label="Show">
+      <button data-v="all">All</button><button data-v="active" title="Apps that used the network in the last 5 minutes">Active</button><button data-v="blocked">Blocked</button>
+    </div>
+    <span class="sub" id="count" style="min-width:72px;text-align:right"></span>
+  </div>
+  <div class="card list">
+    <table id="apps">
+      <thead><tr>
+        <th data-k="name" data-text="1"><button>App<i></i></button></th>
+        <th class="n w-num" data-k="down"><button>Download<i></i></button></th>
+        <th class="n w-num" data-k="up"><button>Upload<i></i></button></th>
+        <th class="n w-today" data-k="today"><button title="Counted while NetTurnstile is running">Today<i></i></button></th>
+        <th class="n w-num c-conns" data-k="conns"><button title="Connections in the last 5 minutes">Connections<i></i></button></th>
+        <th class="w-act"><span>&nbsp;</span></th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="wait">Waiting for the first traffic…</div>
+  </div>
 </section>
-<div class="bar" role="tablist">
-  <button class="tab" role="tab" id="tApps" aria-selected="true">Apps</button>
-  <button class="tab" role="tab" id="tRules" aria-selected="false">Blocked</button>
-  <button class="tab" role="tab" id="tSet" aria-selected="false">Settings</button>
-  <input id="q" placeholder="Search apps" aria-label="Search apps">
-  <button id="sort" title="Change the order">Sort: today</button>
-  <form id="ipForm" hidden style="display:flex;gap:8px;flex:1"><input id="ip" placeholder="IP address or range, e.g. 203.0.113.0/24" aria-label="Address to block"><button>Block address</button></form>
-</div>
-<section class="card list" id="list">
-  <table id="apps"><thead><tr><th>App</th><th class="n">Download</th><th class="n">Upload</th><th class="n">Today</th><th></th></tr></thead><tbody id="rows"></tbody></table>
-  <div class="empty" id="wait">Waiting for the first traffic…</div>
-  <table id="rules" hidden><thead><tr><th>Blocked</th><th>Type</th><th></th></tr></thead><tbody id="ruleRows"></tbody></table>
-  <div class="empty" id="noRules" hidden>Nothing is blocked.</div>
-  <div class="set" id="settings" hidden>
-    <label><span><b>Theme</b><span class="sub">Also applies to the title bar.</span></span><select id="s_theme"><option value="system">Same as Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-    <label><span><b>Start with Windows</b><span class="sub">Starts quietly as an icon next to the clock.</span></span><input type="checkbox" id="s_autostart"></label>
-    <label><span><b>Keep monitoring when the window is closed</b><span class="sub">NetTurnstile stays next to the clock. To quit, right-click its icon and choose Exit.</span></span><input type="checkbox" id="s_closeToTray"></label>
-    <label><span><b>Notify me about new apps</b><span class="sub">When a program uses the network for the first time.</span></span><input type="checkbox" id="s_notifyNew"></label>
-    <label><span><b>Show speed in megabits (Mbit/s)</b><span class="sub">The unit internet providers use. Off: MB/s.</span></span><input type="checkbox" id="s_bits"></label>
+
+<section class="panel" id="pUsage" hidden>
+  <div class="bar">
+    <div class="seg" id="period" role="group" aria-label="Period">
+      <button data-v="7">7 days</button><button data-v="30">30 days</button><button data-v="90">90 days</button>
+    </div>
+    <span class="sub grow">Counted while NetTurnstile is running.</span>
+    <button id="export">Export CSV…</button>
+  </div>
+  <div class="scroll">
+    <div class="tiles">
+      <div class="card tile"><small>Total</small><b id="hTotal">–</b></div>
+      <div class="card tile"><small><span class="box c-down"></span>Download</small><b id="hDown">–</b></div>
+      <div class="card tile"><small><span class="box c-up"></span>Upload</small><b id="hUp">–</b></div>
+      <div class="card tile" title="Average over the days that have any traffic"><small>Daily average</small><b id="hAvg">–</b></div>
+      <div class="card tile"><small>This month</small><b id="hMonth">–</b><div class="meter" id="hMeter" hidden><span></span></div><div class="sub" id="hLimit"></div></div>
+    </div>
+    <div class="card hist">
+      <header><b>Daily usage</b><span><span class="box c-down"></span>Download</span><span><span class="box c-up"></span>Upload</span>
+        <div class="seg" id="histView" role="group" aria-label="View"><button data-v="chart">Chart</button><button data-v="table">Table</button></div>
+      </header>
+      <div class="plot" id="hplot"><svg id="hsvg" role="img" aria-label="Download and upload per day"></svg><div class="tip" id="htip" hidden></div></div>
+      <div class="days" id="hdays" hidden>
+        <table id="histDays"><thead><tr><th><span>Day</span></th><th class="n w-num"><span>Download</span></th><th class="n w-num"><span>Upload</span></th><th class="n w-num"><span>Total</span></th></tr></thead><tbody id="dayRows"></tbody></table>
+      </div>
+    </div>
+    <div class="card">
+      <table id="histApps">
+        <thead><tr>
+          <th data-k="name" data-text="1"><button>App<i></i></button></th>
+          <th class="n w-num" data-k="down"><button>Download<i></i></button></th>
+          <th class="n w-num" data-k="up"><button>Upload<i></i></button></th>
+          <th class="n w-num" data-k="total"><button>Total<i></i></button></th>
+          <th class="n w-today"><span>Share</span></th>
+        </tr></thead>
+        <tbody id="histRows"></tbody>
+      </table>
+      <div class="empty" id="noHist" hidden>No usage recorded in this period.</div>
+    </div>
+  </div>
+</section>
+
+<section class="panel" id="pRules" hidden>
+  <div class="bar">
+    <form id="ipForm" class="grow" style="display:flex;gap:8px"><input class="grow" type="text" id="ip" placeholder="IP address or range, e.g. 203.0.113.0/24" aria-label="Address to block"><button>Block address</button></form>
+    <button id="blockFile" title="Choose a program that is not in the Activity list">Block a program…</button>
+    <button id="unblockAll">Unblock all</button>
+  </div>
+  <div class="card list">
+    <table id="rules">
+      <thead><tr><th data-k="name" data-text="1"><button>Blocked<i></i></button></th><th class="w-type" data-k="kind" data-text="1"><button>Type<i></i></button></th><th class="w-act"><span>&nbsp;</span></th></tr></thead>
+      <tbody id="ruleRows"></tbody>
+    </table>
+    <div class="empty" id="noRules" hidden>Nothing is blocked.</div>
+  </div>
+</section>
+
+<section class="panel" id="pSet" hidden>
+  <div class="card list"><div class="set">
+    <h3>General</h3>
+    <div class="row"><label for="s_theme"><b>Theme</b><span class="sub">Also applies to the title bar.</span></label><select id="s_theme"><option value="system">Same as Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+    <div class="row"><label for="s_autostart"><b>Start with Windows</b><span class="sub">Starts quietly as an icon next to the clock.</span></label><input type="checkbox" class="sw" id="s_autostart"></div>
+    <div class="row"><label for="s_closeToTray"><b>Keep monitoring when the window is closed</b><span class="sub">NetTurnstile stays next to the clock. To quit, right-click its icon and choose Exit.</span></label><input type="checkbox" class="sw" id="s_closeToTray"></div>
+    <h3>Display</h3>
+    <div class="row"><label for="s_bits"><b>Speed unit</b><span class="sub">Internet providers advertise speed in megabits.</span></label><select id="s_bits"><option value="bytes">MB/s</option><option value="bits">Mbit/s</option></select></div>
+    <div class="row"><label for="s_compact"><b>Compact rows</b><span class="sub">Fits more apps on screen.</span></label><input type="checkbox" class="sw" id="s_compact"></div>
+    <h3>Notifications</h3>
+    <div class="row"><label for="s_notifyNew"><b>New apps</b><span class="sub">When a program uses the network for the first time.</span></label><input type="checkbox" class="sw" id="s_notifyNew"></div>
+    <div class="row"><label for="s_limit"><b>Monthly data limit</b><span class="sub">Warns you at 80% and 100%. Leave empty to turn it off.</span></label><input type="number" id="s_limit" min="0" max="100000" step="1" placeholder="Off"><span>GB</span></div>
+    <h3>Data</h3>
+    <div class="row"><label for="s_keepDays"><b>Keep usage history</b><span class="sub">Older days are deleted automatically.</span></label><select id="s_keepDays"><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option><option value="0">Forever</option></select></div>
+    <div class="row"><div><b>Data folder</b><span class="sub" id="dataDir"></span></div><button id="openData">Open folder</button></div>
+    <div class="row"><div><b>Delete usage history</b><span class="sub">Removes every saved day, including today. Blocks are not affected.</span></div><button id="clearHistory" class="danger">Delete…</button></div>
+    <div class="row"><div><b>Restore default settings</b><span class="sub">Blocks, usage history and starting with Windows stay as they are.</span></div><button id="resetSettings">Restore…</button></div>
     <p id="ver"></p>
-  </div>
+  </div></div>
 </section>
+
 <div class="msg" id="msg" role="status" hidden></div>
 <dialog id="dlg"><h2 id="dh"></h2><p id="dp"></p><div><button id="no">Cancel</button><button id="yes" class="danger">Block</button></div></dialog>
+
 <script>
-const $=id=>document.getElementById(id), send=(cmd,value)=>window.chrome.webview.postMessage({cmd,value});
-const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
-const nf=new Intl.NumberFormat('en',{maximumFractionDigits:1});
-const size=b=>{const u=['B','KB','MB','GB','TB'];let i=0;while(b>=1000&&i<4){b/=1000;i++}return nf.format(i?b:Math.round(b))+' '+u[i]};
-let bits=false;
-const rate=b=>{if(!b)return '0';if(!bits)return size(b)+'/s';const u=['bit/s','kbit/s','Mbit/s','Gbit/s'];let i=0;b*=8;while(b>=1000&&i<3){b/=1000;i++}return nf.format(b)+' '+u[i]};
-let chart=[],apps=[],rules=[],open=null,byToday=true,tab='apps',hoverX=null;
-const icons={},rows=new Map(),conns=new Map();
+'use strict';
+const $ = id => document.getElementById(id);
+const send = (cmd, value) => window.chrome.webview.postMessage({ cmd, value });
+const setting = (key, to) => send('set', { key, to });
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+const NS = 'http://www.w3.org/2000/svg';
+function S(tag, attrs, text) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text) e.textContent = text; return e; }
 
-window.chrome.webview.addEventListener('message',({data:m})=>{
-  if(m.type==='data'){
-    chart=m.full?m.chart:chart.concat(m.chart).slice(-300);
-    m.apps.forEach(a=>{if(a.icon)icons[a.id]=a.icon});apps=m.apps;
-    drawNow();drawChart();drawApps();if(m.expanded===open)drawConns(m.conns||[]);
-  }else if(m.type==='rules'){rules=m.rules;drawRules();drawApps();if(m.note)toast(m.note)}
-  else if(m.type==='settings'){bits=m.bits;$('s_theme').value=m.theme;for(const k of ['autostart','closeToTray','notifyNew','bits'])$('s_'+k).checked=m[k];$('ver').textContent='NetTurnstile '+m.version;drawNow();drawChart();drawApps()}
-  else if(m.type==='error')toast(m.text);
-});
-let toastT;function toast(t){$('msg').textContent=t;$('msg').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('msg').hidden=true,5000)}
+const st = {
+  tab: 'live', chart: [], apps: [], rules: [], open: null, filter: 'all', range: 300, bits: false, hoverX: null,
+  sort: { key: 'today', desc: true }, ruleSort: { key: 'name', desc: false }, histSort: { key: 'total', desc: true },
+  hist: null, days: 7, histView: 'chart', hoverDay: null, cfg: null,
+};
+const icons = {}, rows = new Map(), conns = new Map();
 
-function drawNow(){const l=chart.at(-1);if(l){$('nd').textContent=rate(l[1]);$('nu').textContent=rate(l[2])}
-  $('td').textContent=size(apps.reduce((s,a)=>s+a.todayDown+a.todayUp,0))}
-
-const NS='http://www.w3.org/2000/svg',S=(t,a,txt)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt)e.textContent=txt;return e};
-function drawChart(){
-  const svg=$('svg'),W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
-  const L=70,R=10,T=8,B=20,w=W-L-R,h=H-T-B,peak=Math.max(1000,...chart.map(p=>Math.max(p[1],p[2])));
-  const f8=bits?8:1,pk=peak*f8,p10=10**Math.floor(Math.log10(pk)),top=[1,2,5,10].map(k=>k*p10).find(v=>v>=pk)/f8;
-  const end=chart.at(-1)?.[0]??0,x=t=>L+w*(1-(end-t)/299),y=v=>T+h*(1-v/top);
-  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.replaceChildren();
-  for(const f of [0,.5,1]){svg.append(S('line',{x1:L,x2:W-R,y1:y(top*f),y2:y(top*f),stroke:f?'var(--grid)':'var(--axis)'}),S('text',{x:L-8,y:y(top*f)+4,'text-anchor':'end'},f?rate(top*f):'0'))}
-  for(let m=5;m>=0;m--)svg.append(S('text',{x:x(end-m*60+(m===5?1:0)),y:H-4,'text-anchor':m===5?'start':m?'middle':'end'},m?`${m} min ago`:'now'));
-  if(chart.length>1)[[1,'var(--down)'],[2,'var(--up)']].forEach(([i,c])=>{
-    const pts=chart.map(p=>`${x(p[0]).toFixed(1)},${y(p[i]).toFixed(1)}`).join(' L');
-    svg.append(S('path',{d:`M${x(chart[0][0])},${y(0)} L${pts} L${x(end)},${y(0)}Z`,fill:c,opacity:.1}),S('path',{d:'M'+pts,fill:'none',stroke:c,'stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round'}))});
-  const tip=$('tip');
-  if(hoverX===null||!chart.length){tip.hidden=true;return}
-  const p=chart.reduce((a,b)=>Math.abs(x(b[0])-hoverX)<Math.abs(x(a[0])-hoverX)?b:a),px=x(p[0]);
-  svg.append(S('line',{x1:px,x2:px,y1:T,y2:T+h,stroke:'var(--axis)'}));
-  [[1,'var(--down)'],[2,'var(--up)']].forEach(([i,c])=>svg.append(S('circle',{cx:px,cy:y(p[i]),r:4,fill:c,stroke:'var(--surface)','stroke-width':2})));
-  const line=(c,n,v)=>{const d=el('div'),k=el('span','key');k.style.background=c;d.append(k,`${n} ${rate(v)}`);return d};
-  tip.replaceChildren(el('div','sub',new Date(p[0]*1000).toLocaleTimeString('en-GB')),line('var(--down)','Download',p[1]),line('var(--up)','Upload',p[2]));
-  tip.hidden=false;tip.style.left=(px>W/2?px-tip.offsetWidth-10:px+10)+'px';
+// ---------- formatting ----------
+const nf = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
+function size(b) { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (b >= 1000 && i < 4) { b /= 1000; i++; } return nf.format(i ? b : Math.round(b)) + ' ' + u[i]; }
+function rate(b) {
+  if (!b) return '0';
+  if (!st.bits) return size(b) + '/s';
+  const u = ['bit/s', 'kbit/s', 'Mbit/s', 'Gbit/s']; let i = 0; b *= 8;
+  while (b >= 1000 && i < 3) { b /= 1000; i++; }
+  return nf.format(b) + ' ' + u[i];
 }
-$('plot').onmousemove=e=>{hoverX=e.clientX-$('plot').getBoundingClientRect().left;drawChart()};
-$('plot').onmouseleave=()=>{hoverX=null;drawChart()};addEventListener('resize',drawChart);
-
-const ipText='No program on this PC will be able to reach this address, and it won’t be able to reach this PC. If it is a device you use for remote access, you will lose that connection.';
-const ruleFor=(kind,v)=>rules.find(r=>r.kind===kind&&r.value.toLowerCase()===v.toLowerCase());
-function ask(title,text,go){$('dh').textContent=title;$('dp').textContent=text;$('yes').onclick=()=>{$('dlg').close();go()};$('dlg').showModal();$('no').focus()}
-$('no').onclick=()=>$('dlg').close();
-function blockBtn(b,rule,locked){const t=rule?'Unblock':'Block';if(b.textContent!==t)b.textContent=t;b.disabled=!!locked&&!rule;b.title=locked||''}
-
-function makeRow(a){
-  const tr=el('tr','app');tr.tabIndex=0;const td=el('td'),who=el('div','who'),ar=el('span','arrow'),ic=el('i'),nm=el('span'),bd=el('span','badge','⛔ Blocked');
-  who.append(ar,ic,nm,bd);td.append(who);const d=el('td','n'),u=el('td','n'),t=el('td','n'),x=el('td','n'),b=el('button');x.append(b);tr.append(td,d,u,t,x);
-  const toggle=()=>{open=open===a.id?null:a.id;conns.forEach(c=>c.tr.remove());conns.clear();send('expand',open);drawApps()};
-  tr.onclick=toggle;tr.onkeydown=e=>{if(e.target===tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggle()}};
-  b.onclick=e=>{e.stopPropagation();const cur=apps.find(y=>y.id===a.id)||a,r=ruleFor('app',cur.path);
-    r?send('unblock',r.id):ask(`Block ${cur.name}?`,'This program won’t be able to go online or accept connections. If you use it to connect to this PC, you will lose that connection.',()=>send('blockApp',a.id))};
-  return {tr,ar,ic,nm,bd,d,u,t,b,who};
+function niceTop(v) { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 5, 10].map(k => k * p).find(x => x >= v); }
+const dayShort = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const dayLong = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const asDate = iso => new Date(iso + 'T00:00:00Z');
+function compare(get, desc) {
+  return (a, b) => { const x = get(a), y = get(b), c = typeof x === 'string' ? x.localeCompare(y, 'en') : x - y; return (desc ? -c : c) || a.name.localeCompare(b.name, 'en'); };
 }
-function drawApps(){
-  $('wait').hidden=tab!=='apps'||apps.length>0;const q=$('q').value.trim().toLowerCase(),body=$('rows');
-  const shown=apps.filter(a=>!q||a.name.toLowerCase().includes(q)||a.path.toLowerCase().includes(q));
-  const v=a=>byToday?a.todayDown+a.todayUp:a.down+a.up;shown.sort((a,b)=>v(b)-v(a)||a.name.localeCompare(b.name,'en'));
-  const ids=new Set(shown.map(a=>a.id));rows.forEach((r,id)=>{if(!ids.has(id)){r.tr.remove();rows.delete(id);if(id===open){conns.forEach(c=>c.tr.remove());conns.clear()}}});
-  const freeze=body.matches(':hover');let prev=null;
-  for(const a of shown){let r=rows.get(a.id);const fresh=!r;if(fresh){r=makeRow(a);rows.set(a.id,r)}
-    if(icons[a.id]&&r.ic.tagName==='I'){const im=el('img');im.alt='';im.src=icons[a.id];r.ic.replaceWith(im);r.ic=im}
-    r.nm.textContent=a.name;r.tr.title=a.path;r.ar.textContent=a.id===open?'▾':'▸';r.tr.setAttribute('aria-expanded',a.id===open);
-    r.d.textContent=rate(a.down);r.u.textContent=rate(a.up);r.t.textContent=size(a.todayDown+a.todayUp);
-    const rule=a.path&&ruleFor('app',a.path);r.bd.hidden=!rule;blockBtn(r.b,rule,a.locked);
-    // Rows keep their place while the pointer is over the list, so a click never lands on the wrong app.
-    if(fresh||!freeze){const want=prev?prev.nextSibling:body.firstChild;if(want!==r.tr){body.insertBefore(r.tr,want);if(a.id===open){let at=r.tr;conns.forEach(c=>{at.after(c.tr);at=c.tr})}}}
-    prev=r.tr;if(a.id===open)conns.forEach(c=>{if(c.tr.isConnected)prev=c.tr});
+
+// ---------- small controls ----------
+function segmented(id, get, set) {
+  const paint = () => $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === String(get())));
+  $(id).querySelectorAll('button').forEach(b => b.onclick = () => { set(b.dataset.v); paint(); });
+  paint(); return paint;
+}
+function sortable(id, sort, changed) {
+  const heads = $(id).querySelectorAll('th[data-k]');
+  const paint = () => heads.forEach(th => {
+    const on = th.dataset.k === sort.key;
+    th.setAttribute('aria-sort', on ? (sort.desc ? 'descending' : 'ascending') : 'none');
+    th.querySelector('i').textContent = on ? (sort.desc ? ' ▼' : ' ▲') : '';
+  });
+  heads.forEach(th => th.querySelector('button').onclick = () => {
+    if (sort.key === th.dataset.k) sort.desc = !sort.desc; else { sort.key = th.dataset.k; sort.desc = !th.dataset.text; }
+    paint(); changed();
+  });
+  paint(); return paint;
+}
+let toastTimer;
+function toast(text) { $('msg').textContent = text; $('msg').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('msg').hidden = true, 5000); }
+function ask(title, text, go, yes = 'Block', cancel) {
+  const d = $('dlg'); let ok = false;
+  $('dh').textContent = title; $('dp').textContent = text; $('yes').textContent = yes;
+  $('yes').onclick = () => { ok = true; d.close(); };
+  d.onclose = () => ok ? go() : cancel?.();
+  d.showModal(); $('no').focus();
+}
+$('no').onclick = () => $('dlg').close();
+
+let menu = null;
+function closeMenu() { if (!menu) return; menu.box.remove(); menu.row?.classList.remove('hot'); const back = menu.back; menu = null; back?.focus(); }
+/** items: {label, run, disabled, title} or null for a divider */
+function openMenu(x, y, items, row, back) {
+  closeMenu();
+  const box = el('div', 'menu'); box.setAttribute('role', 'menu');
+  for (const it of items) {
+    if (!it) { box.append(el('hr')); continue; }
+    const b = el('button', '', it.label); b.setAttribute('role', 'menuitem'); b.disabled = !!it.disabled; if (it.title) b.title = it.title;
+    b.onclick = () => { closeMenu(); it.run(); };
+    box.append(b);
   }
+  document.body.append(box);
+  box.style.left = Math.max(4, Math.min(x, innerWidth - box.offsetWidth - 4)) + 'px';
+  box.style.top = Math.max(4, Math.min(y, innerHeight - box.offsetHeight - 4)) + 'px';
+  row?.classList.add('hot');
+  menu = { box, row, back };
+  const live = () => [...box.querySelectorAll('button:not(:disabled)')];
+  box.onkeydown = e => {
+    const list = live(), i = list.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); list[(i + 1) % list.length]?.focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); list[(i - 1 + list.length) % list.length]?.focus(); }
+    else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); closeMenu(); }
+  };
+  live()[0]?.focus();
 }
-function drawConns(list){
-  const base=rows.get(open);if(!base)return;const keep=new Set();let at=base.tr;
-  for(const c of list){const k=c.ip+c.port+c.proto;keep.add(k);let r=conns.get(k);
-    if(!r){const tr=el('tr','conn'),a=el('td'),h=el('div'),s=el('div','sub'),d=el('td','n'),u=el('td','n'),t=el('td','n'),x=el('td','n'),b=el('button');a.append(h,s);x.append(b);tr.append(a,d,u,t,x);
-      b.onclick=()=>{const z=ruleFor('ip',c.ip);z?send('unblock',z.id):ask(`Block ${c.ip}?`,ipText,()=>send('blockIp',c.ip))};
-      r={tr,h,s,d,u,t,b};conns.set(k,r);at.after(tr)}
-    r.h.textContent=c.host||c.ip;r.s.textContent=(c.host?c.ip+' · ':'')+c.proto+' '+c.port;r.d.textContent=rate(c.down);r.u.textContent=rate(c.up);r.t.textContent=size(c.total);blockBtn(r.b,ruleFor('ip',c.ip));at=r.tr}
-  conns.forEach((r,k)=>{if(!keep.has(k)){r.tr.remove();conns.delete(k)}});
+addEventListener('pointerdown', e => { if (menu && !menu.box.contains(e.target)) { menu.back = null; closeMenu(); } }, true);
+addEventListener('blur', () => { if (menu) { menu.back = null; closeMenu(); } });
+addEventListener('resize', closeMenu);
+function menuFrom(e, items, row, button) {
+  e.preventDefault(); e.stopPropagation();
+  if (e.type === 'contextmenu' && e.clientX) return openMenu(e.clientX, e.clientY, items, row, row);
+  const r = (button || row).getBoundingClientRect();
+  openMenu(button ? r.right - 210 : r.left + 40, r.bottom, items, row, button || row);
 }
-function drawRules(){
-  $('tRules').textContent=`Blocked (${rules.length})`;$('noRules').hidden=tab!=='rules'||rules.length>0;$('rules').hidden=tab!=='rules'||!rules.length;
-  $('ruleRows').replaceChildren(...rules.map(r=>{const tr=el('tr'),a=el('td'),x=el('td','n'),b=el('button','', 'Unblock');a.append(el('div','',r.name));if(r.kind==='app')a.append(el('div','sub',r.value));b.onclick=()=>send('unblock',r.id);x.append(b);tr.append(a,el('td','',r.kind==='app'?'App':'Address'),x);return tr}));
+
+// ---------- messages from the app ----------
+window.chrome.webview.addEventListener('message', ({ data: m }) => {
+  if (m.type === 'data') {
+    st.chart = m.full ? m.chart : st.chart.concat(m.chart).slice(-3600);
+    m.apps.forEach(a => { if (a.icon) icons[a.id] = a.icon; });
+    st.apps = m.apps;
+    drawNow(); drawChart(); drawApps();
+    if (m.expanded === st.open) drawConns(m.conns || []);
+  } else if (m.type === 'rules') { st.rules = m.rules; drawRules(); drawApps(); if (m.note) toast(m.note); }
+  else if (m.type === 'settings') applySettings(m);
+  else if (m.type === 'history') { m.apps.forEach(a => { if (a.icon) icons[a.id] = a.icon; }); st.hist = m; st.hoverDay = null; drawHistory(); }
+  else if (m.type === 'note' || m.type === 'error') toast(m.text);
+});
+
+function applySettings(m) {
+  st.cfg = m; st.bits = m.bits; st.range = m.chartRange; st.sort.key = m.sortKey; st.sort.desc = m.sortDesc;
+  document.body.classList.toggle('compact', m.compact);
+  $('s_theme').value = m.theme; $('s_bits').value = m.bits ? 'bits' : 'bytes'; $('s_keepDays').value = m.keepDays;
+  for (const k of ['autostart', 'closeToTray', 'notifyNew', 'compact']) $('s_' + k).checked = m[k];
+  if (document.activeElement !== $('s_limit')) $('s_limit').value = m.monthlyLimitGb || '';
+  $('dataDir').textContent = m.dataDir; $('ver').textContent = 'NetTurnstile ' + m.version;
+  paintSort(); paintRange(); drawNow(); drawChart(); drawApps(true); drawHistory();
 }
-function show(t){tab=t;$('tApps').setAttribute('aria-selected',t==='apps');$('tRules').setAttribute('aria-selected',t==='rules');$('tSet').setAttribute('aria-selected',t==='settings');$('settings').hidden=t!=='settings';$('apps').hidden=$('q').hidden=$('sort').hidden=t!=='apps';$('ipForm').hidden=t!=='rules';drawApps();drawRules()}
-$('tApps').onclick=()=>show('apps');$('tRules').onclick=()=>show('rules');$('tSet').onclick=()=>show('settings');
-$('s_theme').onchange=e=>send('set',{key:'theme',to:e.target.value});
-for(const k of ['autostart','closeToTray','notifyNew','bits'])$('s_'+k).onchange=e=>send('set',{key:k,to:e.target.checked});
-$('q').oninput=drawApps;
-$('sort').onclick=()=>{byToday=!byToday;$('sort').textContent='Sort: '+(byToday?'today':'now');drawApps()};
-$('ipForm').onsubmit=e=>{e.preventDefault();const v=$('ip').value.trim();if(v)ask(`Block ${v}?`,ipText,()=>{send('blockIp',v);$('ip').value=''})};
+
+// ---------- live chart ----------
+function drawNow() {
+  const last = st.chart.at(-1);
+  if (last) { $('nd').textContent = $('md').textContent = rate(last[1]); $('nu').textContent = $('mu').textContent = rate(last[2]); }
+  $('td').textContent = size(st.apps.reduce((s, a) => s + a.todayDown + a.todayUp, 0));
+}
+/** The points inside the chosen range. Long ranges are averaged into buckets so the line stays readable. */
+function series() {
+  const end = st.chart.at(-1)?.[0] ?? 0, from = end - st.range + 1, step = Math.ceil(st.range / 450);
+  if (step === 1) return st.chart.filter(p => p[0] >= from);
+  const out = []; let cur = null;
+  for (const p of st.chart) {
+    if (p[0] < from) continue;
+    const b = p[0] - p[0] % step;
+    if (!cur || cur.b !== b) out.push(cur = { b, n: 0, d: 0, u: 0 });
+    cur.n++; cur.d += p[1]; cur.u += p[2];
+  }
+  return out.map(c => [Math.min(c.b + step - 1, end), c.d / c.n, c.u / c.n]);
+}
+const ago = s => !s ? 'now' : s % 60 ? `${s} s ago` : `${s / 60} min ago`;
+function drawChart() {
+  const svg = $('svg'), W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
+  const pts = series(), L = 70, R = 10, T = 8, B = 20, w = W - L - R, h = H - T - B;
+  const peak = Math.max(1000, ...pts.map(p => Math.max(p[1], p[2])));
+  const f8 = st.bits ? 8 : 1, top = niceTop(peak * f8) / f8;
+  const end = st.chart.at(-1)?.[0] ?? 0, span = st.range - 1, x = t => L + w * (1 - (end - t) / span), y = v => T + h * (1 - v / top);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.replaceChildren();
+  for (const f of [0, .5, 1]) svg.append(
+    S('line', { x1: L, x2: W - R, y1: y(top * f), y2: y(top * f), stroke: f ? 'var(--grid)' : 'var(--axis)' }),
+    S('text', { x: L - 8, y: y(top * f) + 4, 'text-anchor': 'end' }, f ? rate(top * f) : '0'));
+  const tick = { 60: 15, 300: 60, 900: 300, 3600: 900 }[st.range];
+  for (let s = st.range; s >= 0; s -= tick)
+    svg.append(S('text', { x: s === st.range ? L : x(end - s), y: H - 4, 'text-anchor': s === st.range ? 'start' : s ? 'middle' : 'end' }, ago(s)));
+  if (pts.length > 1) for (const [i, c] of [[1, 'var(--down)'], [2, 'var(--up)']]) {
+    const line = pts.map(p => `${x(p[0]).toFixed(1)},${y(p[i]).toFixed(1)}`).join(' L');
+    svg.append(
+      S('path', { d: `M${x(pts[0][0])},${y(0)} L${line} L${x(pts.at(-1)[0])},${y(0)}Z`, fill: c, opacity: .1 }),
+      S('path', { d: 'M' + line, fill: 'none', stroke: c, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+  }
+  const tip = $('tip');
+  if (st.hoverX === null || !pts.length) { tip.hidden = true; return; }
+  const p = pts.reduce((a, b) => Math.abs(x(b[0]) - st.hoverX) < Math.abs(x(a[0]) - st.hoverX) ? b : a), px = x(p[0]);
+  svg.append(S('line', { x1: px, x2: px, y1: T, y2: T + h, stroke: 'var(--axis)' }));
+  for (const [i, c] of [[1, 'var(--down)'], [2, 'var(--up)']]) svg.append(S('circle', { cx: px, cy: y(p[i]), r: 4, fill: c, stroke: 'var(--surface)', 'stroke-width': 2 }));
+  tip.replaceChildren(el('div', 'sub', new Date(p[0] * 1000).toLocaleTimeString('en-GB')), tipLine('key c-down', rate(p[1]), 'Download'), tipLine('key c-up', rate(p[2]), 'Upload'));
+  tip.hidden = false; tip.style.left = (px > W / 2 ? px - tip.offsetWidth - 10 : px + 10) + 'px';
+}
+function tipLine(key, value, name) { const d = el('div'); if (key) d.append(el('span', key)); d.append(el('b', '', value), el('span', 'sub', name)); return d; }
+$('plot').onmousemove = e => { st.hoverX = e.clientX - $('plot').getBoundingClientRect().left; drawChart(); };
+$('plot').onmouseleave = () => { st.hoverX = null; drawChart(); };
+addEventListener('resize', () => { drawChart(); drawHistory(); });
+const paintRange = segmented('range', () => st.range, v => { st.range = +v; setting('chartRange', st.range); drawChart(); });
+
+// ---------- apps ----------
+const ipText = 'No program on this PC will be able to reach this address, and it won’t be able to reach this PC. If it is a device you use for remote access, you will lose that connection.';
+const appText = 'This program won’t be able to go online or accept connections. If you use it to connect to this PC, you will lose that connection.';
+const ruleFor = (kind, v) => st.rules.find(r => r.kind === kind && r.value.toLowerCase() === v.toLowerCase());
+const appKeys = { name: a => a.name.toLowerCase(), down: a => a.down, up: a => a.up, today: a => a.todayDown + a.todayUp, conns: a => a.conns };
+const paintSort = sortable('apps', st.sort, () => { setting('sort', st.sort); drawApps(true); });
+segmented('filter', () => st.filter, v => { st.filter = v; drawApps(true); });
+$('q').oninput = () => drawApps(true);
+$('q').onkeydown = e => { if (e.key === 'Escape' && $('q').value) { $('q').value = ''; drawApps(true); } };
+
+function blockBtn(b, rule, locked) { const t = rule ? 'Unblock' : 'Block'; if (b.textContent !== t) b.textContent = t; b.disabled = !!locked && !rule; b.title = locked || ''; }
+function badge() {
+  const b = el('span', 'badge'), s = S('svg', { viewBox: '0 0 10 10', 'aria-hidden': 'true' });
+  s.append(S('circle', { cx: 5, cy: 5, r: 4, fill: 'none', stroke: 'var(--crit)', 'stroke-width': 1.5 }), S('line', { x1: 2.2, y1: 7.8, x2: 7.8, y2: 2.2, stroke: 'var(--crit)', 'stroke-width': 1.5 }));
+  b.append(s, 'Blocked'); return b;
+}
+function toggleApp(id) { st.open = st.open === id ? null : id; dropConns(); send('expand', st.open); drawApps(true); }
+function dropConns() { conns.forEach(c => c.tr.remove()); conns.clear(); }
+function blockApp(a) {
+  const rule = a.path && ruleFor('app', a.path);
+  rule ? send('unblock', rule.id) : ask(`Block ${a.name}?`, appText, () => send('blockApp', a.id));
+}
+function appMenu(a) {
+  const rule = a.path && ruleFor('app', a.path);
+  return [
+    { label: rule ? 'Unblock' : 'Block…', disabled: !!a.locked && !rule, title: a.locked, run: () => blockApp(a) },
+    { label: st.open === a.id ? 'Hide connections' : 'Show connections', run: () => toggleApp(a.id) },
+    null,
+    { label: 'Open file location', disabled: !a.path, run: () => send('reveal', a.id) },
+    { label: 'Copy path', disabled: !a.path, run: () => send('copy', a.path) },
+    { label: 'Copy name', run: () => send('copy', a.name) },
+  ];
+}
+function makeRow(a) {
+  const tr = el('tr', 'app'); tr.tabIndex = 0;
+  const td = el('td'), who = el('div', 'who'), ar = el('span', 'arrow'), ic = el('span', 'ph'), nm = el('span', 'nm'), bd = badge();
+  who.append(ar, ic, nm, bd); td.append(who);
+  const d = el('td', 'n'), u = el('td', 'n'), t = el('td', 'n'), share = el('div', 'share'), track = el('span', 'track'), fill = el('span'), tv = el('span');
+  track.append(fill); share.append(track, tv); t.append(share);
+  const c = el('td', 'n c-conns'), x = el('td'), acts = el('div', 'acts'), b = el('button'), more = el('button', 'more', '⋯');
+  more.setAttribute('aria-label', 'More actions'); acts.append(b, more); x.append(acts); tr.append(td, d, u, t, c, x);
+  const now = () => st.apps.find(y => y.id === a.id) || a;
+  tr.onclick = () => toggleApp(a.id);
+  tr.onkeydown = e => { if (e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleApp(a.id); } };
+  tr.oncontextmenu = e => menuFrom(e, appMenu(now()), tr);
+  b.onclick = e => { e.stopPropagation(); blockApp(now()); };
+  more.onclick = e => menuFrom(e, appMenu(now()), tr, more);
+  return { tr, ar, ic, nm, bd, d, u, t, tv, fill, c, b };
+}
+function setIcon(r, id) {
+  if (!icons[id] || r.ic.tagName === 'IMG') return;
+  const im = el('img'); im.alt = ''; im.src = icons[id]; r.ic.replaceWith(im); r.ic = im;
+}
+function drawApps(force) {
+  const q = $('q').value.trim().toLowerCase(), body = $('rows');
+  const shown = st.apps.filter(a => (!q || a.name.toLowerCase().includes(q) || a.path.toLowerCase().includes(q))
+    && (st.filter === 'all' || (st.filter === 'active' ? a.conns > 0 : !!(a.path && ruleFor('app', a.path)))));
+  shown.sort(compare(appKeys[st.sort.key] || appKeys.today, st.sort.desc));
+  const max = Math.max(1, ...st.apps.map(appKeys.today));
+  const ids = new Set(shown.map(a => a.id));
+  rows.forEach((r, id) => { if (!ids.has(id)) { r.tr.remove(); rows.delete(id); if (id === st.open) dropConns(); } });
+  // Rows keep their place while the pointer is over the list, so a click never lands on the wrong app.
+  const freeze = !force && (body.matches(':hover') || !!menu);
+  let prev = null;
+  for (const a of shown) {
+    let r = rows.get(a.id); const fresh = !r;
+    if (fresh) { r = makeRow(a); rows.set(a.id, r); }
+    setIcon(r, a.id);
+    r.nm.textContent = a.name; r.tr.title = a.path; r.ar.textContent = a.id === st.open ? '▾' : '▸'; r.tr.setAttribute('aria-expanded', a.id === st.open);
+    r.d.textContent = rate(a.down); r.u.textContent = rate(a.up); r.c.textContent = a.conns || '';
+    const today = a.todayDown + a.todayUp;
+    r.tv.textContent = size(today); r.fill.style.width = (100 * today / max).toFixed(1) + '%';
+    r.t.title = `Download ${size(a.todayDown)} · Upload ${size(a.todayUp)}`;
+    const rule = a.path && ruleFor('app', a.path); r.bd.hidden = !rule; blockBtn(r.b, rule, a.locked);
+    if (fresh || !freeze) {
+      const want = prev ? prev.nextSibling : body.firstChild;
+      if (want !== r.tr) { body.insertBefore(r.tr, want); if (a.id === st.open) { let at = r.tr; conns.forEach(c => { at.after(c.tr); at = c.tr; }); } }
+    }
+    prev = r.tr; if (a.id === st.open) conns.forEach(c => { if (c.tr.isConnected) prev = c.tr; });
+  }
+  $('wait').hidden = shown.length > 0;
+  $('wait').textContent = !st.apps.length ? 'Waiting for the first traffic…' : q ? `No apps match “${$('q').value.trim()}”.` : st.filter === 'active' ? 'No app has used the network in the last 5 minutes.' : 'No blocked apps here. Blocked addresses are on the Blocked tab.';
+  $('count').textContent = shown.length === st.apps.length ? `${shown.length} apps` : `${shown.length} of ${st.apps.length}`;
+}
+function connMenu(c) {
+  const rule = ruleFor('ip', c.ip);
+  return [
+    { label: rule ? 'Unblock address' : 'Block address…', run: () => blockIp(c.ip) },
+    null,
+    { label: 'Copy address', run: () => send('copy', c.ip) },
+    { label: 'Copy server name', disabled: !c.host, run: () => send('copy', c.host) },
+  ];
+}
+function blockIp(ip) { const rule = ruleFor('ip', ip); rule ? send('unblock', rule.id) : ask(`Block ${ip}?`, ipText, () => send('blockIp', ip)); }
+function drawConns(list) {
+  const base = rows.get(st.open); if (!base) return;
+  const keep = new Set(); let at = base.tr;
+  for (const c of list) {
+    const k = c.ip + c.port + c.proto; keep.add(k); let r = conns.get(k);
+    if (!r) {
+      const tr = el('tr', 'conn'), a = el('td'), h = el('div'), s = el('div', 'sub'), d = el('td', 'n'), u = el('td', 'n'), t = el('td', 'n'), e = el('td', 'c-conns'), x = el('td'), acts = el('div', 'acts'), b = el('button'), more = el('button', 'more', '⋯');
+      more.setAttribute('aria-label', 'More actions'); a.append(h, s); acts.append(b, more); x.append(acts); tr.append(a, d, u, t, e, x);
+      b.onclick = () => blockIp(c.ip);
+      tr.oncontextmenu = ev => menuFrom(ev, connMenu(c), tr); more.onclick = ev => menuFrom(ev, connMenu(c), tr, more);
+      r = { tr, h, s, d, u, t, b }; conns.set(k, r); at.after(tr);
+    }
+    c.host = c.host || null;
+    r.h.textContent = c.host || c.ip; r.s.textContent = (c.host ? c.ip + ' · ' : '') + c.proto + ' ' + c.port;
+    r.d.textContent = rate(c.down); r.u.textContent = rate(c.up); r.t.textContent = size(c.total); blockBtn(r.b, ruleFor('ip', c.ip)); at = r.tr;
+  }
+  conns.forEach((r, k) => { if (!keep.has(k)) { r.tr.remove(); conns.delete(k); } });
+}
+
+// ---------- usage history ----------
+const askHistory = () => send('history', st.days);
+segmented('period', () => st.days, v => { st.days = +v; askHistory(); });
+segmented('histView', () => st.histView, v => { st.histView = v; drawHistory(); });
+sortable('histApps', st.histSort, () => drawHistory());
+setInterval(() => { if (st.tab === 'usage' && !document.hidden) askHistory(); }, 30000);
+$('export').onclick = () => send('exportCsv');
+const histKeys = { name: a => a.name.toLowerCase(), down: a => a.down, up: a => a.up, total: a => a.down + a.up };
+
+function drawHistory() {
+  const h = st.hist; if (!h || st.tab !== 'usage') return;
+  const down = h.list.reduce((s, d) => s + d.down, 0), up = h.list.reduce((s, d) => s + d.up, 0), used = h.list.filter(d => d.down + d.up > 0).length;
+  $('hTotal').textContent = size(down + up); $('hDown').textContent = size(down); $('hUp').textContent = size(up);
+  $('hAvg').textContent = used ? size((down + up) / used) : '–';
+  const month = h.month.down + h.month.up, limit = h.month.limit;
+  $('hMonth').textContent = size(month); $('hMeter').hidden = !limit;
+  if (limit) {
+    const pct = month / limit, level = pct >= 1 ? 'var(--crit)' : pct >= .8 ? 'var(--warn)' : 'var(--down)';
+    $('hMeter').style.setProperty('--m', level); $('hMeter').firstChild.style.width = Math.min(100, 100 * pct).toFixed(1) + '%';
+    $('hLimit').textContent = (pct >= 1 ? '⚠ Over the limit · ' : pct >= .8 ? '⚠ ' : '') + `${Math.round(100 * pct)}% of ${size(limit)}`;
+    $('hLimit').title = pct >= 1 ? 'You have used more than your monthly limit.' : pct >= .8 ? 'You are close to your monthly limit.' : '';
+  } else { $('hLimit').textContent = 'No limit set'; $('hLimit').title = ''; }
+
+  $('hplot').hidden = st.histView !== 'chart'; $('hdays').hidden = st.histView !== 'table';
+  if (st.histView === 'chart') drawDays(); else $('dayRows').replaceChildren(...h.list.toReversed().map((d, i) => {
+    const tr = el('tr'); tr.append(el('td', '', i ? dayLong.format(asDate(d.date)) : 'Today'), el('td', 'n', size(d.down)), el('td', 'n', size(d.up)), el('td', 'n', size(d.down + d.up))); return tr;
+  }));
+
+  const total = down + up, list = h.apps.toSorted(compare(histKeys[st.histSort.key], st.histSort.desc));
+  $('noHist').hidden = list.length > 0; $('histApps').hidden = !list.length;
+  $('histRows').replaceChildren(...list.map(a => {
+    const tr = el('tr'), td = el('td'), who = el('div', 'who'), r = { ic: el('span', 'ph') }, share = el('div', 'share'), track = el('span', 'track'), fill = el('span'), part = total ? (a.down + a.up) / total : 0;
+    who.append(r.ic, el('span', 'nm', a.name)); setIcon(r, a.id); td.append(who); tr.title = a.path;
+    fill.style.width = (100 * part).toFixed(1) + '%'; track.append(fill); share.append(track, el('span', '', part >= .001 ? nf.format(100 * part) + '%' : '<0.1%'));
+    const sh = el('td', 'n'); sh.append(share);
+    tr.append(td, el('td', 'n', size(a.down)), el('td', 'n', size(a.up)), el('td', 'n', size(a.down + a.up)), sh); return tr;
+  }));
+}
+/** Square at the baseline, rounded only at the free end. */
+function column(x, yTop, w, h, round, fill) {
+  const r = round ? Math.min(4, w / 2, h) : 0;
+  return S('path', { d: `M${x},${yTop + h}V${yTop + r}Q${x},${yTop} ${x + r},${yTop}H${x + w - r}Q${x + w},${yTop} ${x + w},${yTop + r}V${yTop + h}Z`, fill });
+}
+function dayGeometry() {
+  const svg = $('hsvg'), W = svg.clientWidth, H = svg.clientHeight, L = 70, R = 10, T = 8, B = 22;
+  return { svg, W, H, L, R, T, B, w: W - L - R, h: H - T - B, band: (W - L - R) / st.hist.list.length };
+}
+function drawDays() {
+  const g = dayGeometry(), { svg, W, H, L, R, T, h, band } = g, days = st.hist.list, n = days.length; if (!W) return;
+  const top = niceTop(Math.max(1e6, ...days.map(d => d.down + d.up))), y = v => T + h * (1 - v / top), base = y(0);
+  const bw = Math.max(2, Math.min(24, Math.floor(band - 2)));
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.replaceChildren();
+  for (const f of [0, .5, 1]) svg.append(
+    S('line', { x1: L, x2: W - R, y1: y(top * f), y2: y(top * f), stroke: f ? 'var(--grid)' : 'var(--axis)' }),
+    S('text', { x: L - 8, y: y(top * f) + 4, 'text-anchor': 'end' }, f ? size(top * f) : '0'));
+  const every = n <= 7 ? 1 : n <= 31 ? 5 : 15;
+  days.forEach((d, i) => {
+    const cx = L + band * (i + .5), x0 = cx - bw / 2, last = i === n - 1;
+    if (i === st.hoverDay) svg.append(S('rect', { x: L + band * i, y: T, width: band, height: h, fill: 'var(--hover)' }));
+    const hd = d.down ? Math.max(1, h * d.down / top) : 0, hu = d.up ? Math.max(1, h * d.up / top) : 0, gap = hd >= 3 && hu >= 4 ? 2 : 0;
+    if (hd) svg.append(column(x0, base - hd, bw, hd, !hu, 'var(--down)'));
+    if (hu) svg.append(column(x0, base - hd - hu, bw, hu - gap, true, 'var(--up)'));
+    if ((n - 1 - i) % every === 0) svg.append(S('text', { x: last && band < 40 ? W - 2 : cx, y: H - 5, 'text-anchor': last && band < 40 ? 'end' : 'middle' }, last ? 'Today' : dayShort.format(asDate(d.date))));
+  });
+  const tip = $('htip'), d = days[st.hoverDay];
+  if (!d) { tip.hidden = true; return; }
+  tip.replaceChildren(el('div', 'sub', dayLong.format(asDate(d.date))), tipLine('box c-down', size(d.down), 'Download'), tipLine('box c-up', size(d.up), 'Upload'), tipLine('', size(d.down + d.up), 'Total'));
+  const cx = L + band * (st.hoverDay + .5); tip.hidden = false;
+  tip.style.left = (cx > W / 2 ? cx - bw / 2 - tip.offsetWidth - 8 : cx + bw / 2 + 8) + 'px';
+}
+$('hplot').onmousemove = e => {
+  if (!st.hist) return;
+  const g = dayGeometry(), i = Math.floor((e.clientX - $('hplot').getBoundingClientRect().left - g.L) / g.band);
+  const day = i >= 0 && i < st.hist.list.length ? i : null;
+  if (day !== st.hoverDay) { st.hoverDay = day; drawDays(); }
+};
+$('hplot').onmouseleave = () => { st.hoverDay = null; if (st.hist) drawDays(); };
+
+// ---------- blocked ----------
+const ruleKeys = { name: r => r.name.toLowerCase(), kind: r => r.kind };
+sortable('rules', st.ruleSort, () => drawRules());
+function drawRules() {
+  $('ruleCount').textContent = st.rules.length; $('ruleCount').hidden = !st.rules.length;
+  $('noRules').hidden = st.rules.length > 0; $('rules').hidden = !st.rules.length; $('unblockAll').disabled = !st.rules.length;
+  $('ruleRows').replaceChildren(...st.rules.toSorted(compare(ruleKeys[st.ruleSort.key], st.ruleSort.desc)).map(r => {
+    const tr = el('tr'), a = el('td'), x = el('td'), acts = el('div', 'acts'), b = el('button', '', 'Unblock');
+    a.append(el('div', '', r.name)); if (r.kind === 'app') a.append(el('div', 'sub', r.value)); a.title = r.value;
+    b.onclick = () => send('unblock', r.id); acts.append(b); x.append(acts);
+    tr.append(a, el('td', '', r.kind === 'app' ? 'App' : 'Address'), x); return tr;
+  }));
+}
+$('ipForm').onsubmit = e => { e.preventDefault(); const v = $('ip').value.trim(); if (v) ask(`Block ${v}?`, ipText, () => { send('blockIp', v); $('ip').value = ''; }); };
+$('blockFile').onclick = () => send('blockFile');
+$('unblockAll').onclick = () => ask(`Remove all ${st.rules.length} blocks?`, 'Every blocked app and address will be able to use the network again.', () => send('unblockAll'), 'Unblock all');
+
+// ---------- settings ----------
+$('s_theme').onchange = e => setting('theme', e.target.value);
+$('s_bits').onchange = e => setting('bits', e.target.value === 'bits');
+for (const k of ['autostart', 'closeToTray', 'notifyNew', 'compact']) $('s_' + k).onchange = e => setting(k, e.target.checked);
+$('s_limit').onchange = e => { const v = parseFloat(e.target.value); setting('monthlyLimitGb', v > 0 ? v : 0); };
+$('s_keepDays').onchange = e => {
+  const to = +e.target.value, from = st.cfg.keepDays, go = () => setting('keepDays', to);
+  if (to && (!from || to < from)) ask(`Keep only the last ${e.target.selectedOptions[0].text}?`, 'Older days will be deleted now. This cannot be undone.', go, 'Delete older days', () => e.target.value = from);
+  else go();
+};
+$('openData').onclick = () => send('openData');
+$('clearHistory').onclick = () => ask('Delete all usage history?', 'Every saved day, including today, will be removed. This cannot be undone.', () => { send('clearHistory'); askHistory(); }, 'Delete');
+$('resetSettings').onclick = () => ask('Restore default settings?', 'Theme, units, notifications and layout go back to their defaults.', () => send('resetSettings'), 'Restore');
+
+// ---------- navigation ----------
+const panels = { live: 'pLive', usage: 'pUsage', rules: 'pRules', settings: 'pSet' };
+function show(tab) {
+  st.tab = tab; closeMenu();
+  document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
+  for (const k in panels) $(panels[k]).hidden = k !== tab;
+  $('mini').hidden = tab === 'live';
+  if (tab === 'live') { drawChart(); drawApps(true); }
+  if (tab === 'usage') { drawHistory(); askHistory(); }
+}
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => show(b.dataset.tab));
+addEventListener('keydown', e => {
+  if ($('dlg').open) return;
+  if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); show('live'); $('q').focus(); $('q').select(); }
+  else if (e.ctrlKey && '1234'.includes(e.key)) { e.preventDefault(); show(Object.keys(panels)[e.key - 1]); }
+  else if (e.key === 'Escape' && menu) closeMenu();
+});
+addEventListener('contextmenu', e => e.preventDefault());
+drawRules();
 send('ready');
 </script>
 </body>

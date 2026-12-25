@@ -45,18 +45,35 @@ const chart = Array.from({ length: 300 }, (_, t) => {
 });
 chart[299] = [start + 299, 5.6 * MB, 2.7 * MB];
 
+// Ninety made-up days: busier at weekends, with a slow upward drift.
+const days = Array.from({ length: 90 }, (_, i) => {
+  const date = new Date(Date.UTC(2026, 0, 15) - (89 - i) * 864e5), weekend = [0, 6].includes(date.getUTCDay());
+  const busy = (weekend ? 1.7 : 1) * (0.75 + i / 240) * (1 + 0.35 * Math.sin(i * 1.9) + 0.2 * Math.sin(i * 0.37));
+  return { date: date.toISOString().slice(0, 10), down: Math.round(busy * 2.6e9), up: Math.round(busy * 0.9e9 * (1 + 0.4 * Math.sin(i * 0.8))) };
+});
+days[89] = { date: days[89].date, down: apps.reduce((s, a) => s + a.todayDown, 0), up: apps.reduce((s, a) => s + a.todayUp, 0) };
+const history = n => {
+  const list = days.slice(-n), down = list.reduce((s, d) => s + d.down, 0), up = list.reduce((s, d) => s + d.up, 0);
+  const share = [[.52, .08], [.03, .58], [.2, .24], [.12, .01], [.06, .04], [.04, .02], [.02, .02], [.01, .01]];
+  return { type: 'history', days: n, list, apps: apps.map((a, i) => ({ id: a.id, name: a.name, path: a.path, down: Math.round(down * share[i][0]), up: Math.round(up * share[i][1]), icon: null })),
+    month: { down: 61e9, up: 23e9, limit: 100e9 } };
+};
+
 const messages = [
-  { type: 'settings', theme: 'system', closeToTray: true, notifyNew: true, bits: false, autostart: true, version: readFileSync('NetTurnstile.csproj', 'utf8').match(/<Version>(.+?)</)[1] },
+  { type: 'settings', theme: 'system', closeToTray: true, notifyNew: true, bits: false, autostart: true, compact: false, sortKey: 'today', sortDesc: true, chartRange: 300,
+    monthlyLimitGb: 100, keepDays: 90, dataDir: 'C:\\Users\\you\\AppData\\Local\\NetTurnstile', version: readFileSync('NetTurnstile.csproj', 'utf8').match(/<Version>(.+?)</)[1] },
   { type: 'data', apps, chart, full: true, expanded: null, conns: null },
   { type: 'rules', rules },
 ];
 const stub = `<script>{const l=[];const w={addEventListener:(_,f)=>l.push(f),postMessage:m=>{
   if(m.cmd==='ready')setTimeout(()=>${JSON.stringify(messages)}.forEach(data=>l.forEach(f=>f({data}))));
+  if(m.cmd==='history')setTimeout(()=>l.forEach(f=>f({data:${JSON.stringify(Object.fromEntries([7, 30, 90].map(n => [n, history(n)])))}[m.value]})));
   if(m.cmd==='expand')setTimeout(()=>l.forEach(f=>f({data:${JSON.stringify({ type: 'data', apps, chart, full: true, expanded: 'Web Browser', conns })}})))}};
   window.chrome??={};Object.defineProperty(window.chrome,'webview',{value:w})}</script>`;
 
 const shots = {
   apps: `document.querySelector('tr.app').click()`,
+  usage: `document.getElementById('tUsage').click();document.querySelector('#period [data-v="30"]').click()`,
   blocked: `document.getElementById('tRules').click()`,
   settings: `document.getElementById('tSet').click()`,
 };

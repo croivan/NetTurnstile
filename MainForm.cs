@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
@@ -11,12 +12,13 @@ namespace NetTurnstile;
 
 public sealed class MainForm : Form
 {
-    static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetTurnstile");
+    static string DataDir => Program.DataDir;
 
     readonly WebView2 web = new() { Dock = DockStyle.Fill };
     readonly NotifyIcon tray = new();
     readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
-    readonly TrafficMonitor monitor = new(new WindowsAppResolver(), DataDir);
+    readonly WindowsAppResolver resolver = new();
+    readonly TrafficMonitor monitor;
     readonly ITrafficSource source = new EtwTrafficSource();
     readonly IBlocker blocker = new FirewallBlocker();
     readonly HashSet<string> iconsSent = [];
@@ -24,23 +26,22 @@ public sealed class MainForm : Form
     readonly bool startInTray;
     AppSettings settings = AppSettings.Load(DataDir);
     string? expanded;
-    bool ready, sendFull = true, exiting;
+    bool ready, sendFull = true, exiting, wasShown, maximizeOnShow;
     int ticks;
 
     public MainForm(bool startInTray)
     {
         this.startInTray = startInTray;
+        monitor = new TrafficMonitor(resolver, new UsageStore(DataDir), DataDir);
         Text = "NetTurnstile";
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
-        ClientSize = new Size(1120, 760);
         MinimumSize = new Size(720, 480);
-        StartPosition = FormStartPosition.CenterScreen;
-        if (startInTray) WindowState = FormWindowState.Minimized;
+        PlaceWindow();
         Controls.Add(web);
 
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open", null, (_, _) => ShowWindow());
-        menu.Items.Add("Exit", null, (_, _) => { exiting = true; Close(); });
+        menu.Items.Add("Exit", null, (_, _) => Quit());
         (tray.Icon, tray.Text, tray.ContextMenuStrip, tray.Visible) = (Icon, "NetTurnstile", menu, true);
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowWindow(); };
         tray.BalloonTipClicked += (_, _) => ShowWindow();
@@ -51,11 +52,39 @@ public sealed class MainForm : Form
         ApplyTheme();
     }
 
+    /// <summary>Opens where it was last time, unless that screen is gone.</summary>
+    void PlaceWindow()
+    {
+        var saved = settings.Window is [var x, var y, var w, var h, _] ? new Rectangle(x, y, w, h) : Rectangle.Empty;
+        if (saved.Width >= MinimumSize.Width && saved.Height >= MinimumSize.Height && Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(saved)))
+        {
+            StartPosition = FormStartPosition.Manual;
+            Bounds = saved;
+            maximizeOnShow = settings.Window![4] == 1;
+        }
+        else
+        {
+            ClientSize = new Size(1120, 760);
+            StartPosition = FormStartPosition.CenterScreen;
+        }
+        if (startInTray) WindowState = FormWindowState.Minimized;
+        else { wasShown = true; if (maximizeOnShow) WindowState = FormWindowState.Maximized; }
+    }
+
+    void RememberWindow()
+    {
+        if (!wasShown || WindowState == FormWindowState.Minimized) return;
+        var r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+        settings = settings with { Window = [r.X, r.Y, r.Width, r.Height, WindowState == FormWindowState.Maximized ? 1 : 0] };
+        settings.Save(DataDir);
+    }
+
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); ApplyTheme(); }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         base.OnFormClosing(e);
+        RememberWindow();
         if (settings.CloseToTray && !exiting && ready && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); return; }
         timer.Stop();
         SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
@@ -64,10 +93,13 @@ public sealed class MainForm : Form
         monitor.Save();
     }
 
+    public void Quit() { exiting = true; Close(); }
+
     public void ShowWindow()
     {
         Show();
-        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        if (WindowState == FormWindowState.Minimized) WindowState = !wasShown && maximizeOnShow ? FormWindowState.Maximized : FormWindowState.Normal;
+        wasShown = true;
         Activate();
     }
 
@@ -87,13 +119,24 @@ public sealed class MainForm : Form
     async Task StartAsync()
     {
         monitor.Load();
-        var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(DataDir, "WebView2"));
+        monitor.Prune(settings.KeepDays);
+        CoreWebView2EnvironmentOptions? options = null;
+#if DEBUG // lets a test script drive the page; release builds never open this port
+        if (Environment.GetEnvironmentVariable("NETTURNSTILE_DEBUG_PORT") is { } port)
+            options = new CoreWebView2EnvironmentOptions($"--remote-debugging-port={int.Parse(port)} --remote-allow-origins=*");
+#endif
+        var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(DataDir, "WebView2"), options);
         await web.EnsureCoreWebView2Async(env);
         ApplyTheme();
         var s = web.CoreWebView2.Settings;
         s.AreDevToolsEnabled = s.AreDefaultContextMenusEnabled = s.IsStatusBarEnabled = s.AreBrowserAcceleratorKeysEnabled = false;
         web.CoreWebView2.NewWindowRequested += (_, e) => e.Handled = true;
-        web.CoreWebView2.WebMessageReceived += async (_, e) => { var json = e.WebMessageAsJson; await Guard(() => HandleAsync(json)); };
+        web.CoreWebView2.WebMessageReceived += async (_, e) =>
+        {
+            var json = e.WebMessageAsJson;
+            await Task.Yield(); // a file dialog must not open inside the browser's own event
+            await Guard(() => HandleAsync(json));
+        };
         using var html = new StreamReader(typeof(MainForm).Assembly.GetManifestResourceStream("index.html")!);
         web.CoreWebView2.NavigateToString(await html.ReadToEndAsync());
 
@@ -110,8 +153,13 @@ public sealed class MainForm : Form
     void OnTick()
     {
         monitor.Tick();
-        if (++ticks % 30 == 0) monitor.Save();
+        ticks++;
+        if (ticks % 30 == 0) { monitor.Save(); WarnAboutLimit(); }
         if (ticks % 10 == 0) Announce();
+        if (ticks % 3600 == 0) monitor.Prune(settings.KeepDays);
+        var (down, up) = monitor.Speed;
+        var tip = $"NetTurnstile\n↓ {Format.Rate(down, settings.Bits)}   ↑ {Format.Rate(up, settings.Bits)}";
+        if (tray.Text != tip) tray.Text = tip;
         if (ready && Visible && WindowState != FormWindowState.Minimized) SendData(); else sendFull = true;
     }
 
@@ -125,6 +173,21 @@ public sealed class MainForm : Form
         tray.ShowBalloonTip(8000, names.Count == 1 ? "New app on the network" : "New apps on the network", text, ToolTipIcon.Info);
     }
 
+    /// <summary>Warns once at 80% and once at 100% of the monthly limit.</summary>
+    void WarnAboutLimit()
+    {
+        if (settings.MonthlyLimitGb <= 0) return;
+        var (down, up) = monitor.MonthTotal();
+        double used = down + up, limit = settings.MonthlyLimitGb * 1e9;
+        var level = used >= limit ? 100 : used >= limit * 0.8 ? 80 : 0;
+        var month = DateTime.Now.ToString("yyyy-MM");
+        if (level == 0 || settings.LimitAlert == $"{month}:{level}" || settings.LimitAlert == $"{month}:100") return;
+        settings = settings with { LimitAlert = $"{month}:{level}" };
+        settings.Save(DataDir);
+        tray.ShowBalloonTip(10000, level == 100 ? "Monthly data limit reached" : "Close to your monthly data limit",
+            $"{Format.Size(used)} of {Format.Size(limit)} used this month.", ToolTipIcon.Warning);
+    }
+
     void SendData()
     {
         Send(monitor.Snapshot(expanded, iconsSent, sendFull));
@@ -135,23 +198,67 @@ public sealed class MainForm : Form
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
-        string Arg() => root.GetProperty("value").GetString() ?? "";
+        var value = root.TryGetProperty("value", out var given) ? given : default;
+        string Arg() => value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
         switch (root.GetProperty("cmd").GetString())
         {
             case "ready": ready = sendFull = true; iconsSent.Clear(); await SendSettings(); SendData(); await SendRules(); break;
-            case "expand": expanded = root.GetProperty("value").GetString(); SendData(); break;
+            case "expand": expanded = value.ValueKind == JsonValueKind.String ? value.GetString() : null; SendData(); break;
             case "blockApp":
                 var app = monitor.Find(Arg()) ?? throw new InvalidOperationException("App not found.");
                 await Task.Run(() => blocker.BlockApp(app.Path, app.Name));
                 await SendRules($"Blocked: {app.Name}"); break;
+            case "blockFile": await BlockChosenFile(); break;
             case "blockIp": var ip = Arg(); await Task.Run(() => blocker.BlockAddress(ip)); await SendRules($"Blocked: {ip.Trim()}"); break;
             case "unblock": var id = Arg(); await Task.Run(() => blocker.Unblock(id)); await SendRules("Unblocked"); break;
+            case "unblockAll":
+                var removed = 0;
+                try { await Task.Run(() => { foreach (var r in blocker.List()) { blocker.Unblock(r.Id); removed++; } }); }
+                finally { await SendRules(removed > 0 ? $"Removed {removed} blocks" : null); }
+                break;
             case "set":
-                var v = root.GetProperty("value");
-                try { await Change(v.GetProperty("key").GetString()!, v.GetProperty("to")); }
+                try { await Change(value.GetProperty("key").GetString()!, value.GetProperty("to")); }
                 finally { await SendSettings(); } // puts a switch back if the change failed
                 break;
+            case "history": SendHistory(value.GetInt32()); break;
+            case "copy": var text = Arg(); if (text.Length is > 0 and <= 4096) { Clipboard.SetText(text); Note("Copied"); } break;
+            case "reveal":
+                var where = monitor.Find(Arg())?.Path;
+                if (!File.Exists(where)) throw new InvalidOperationException("The program is no longer at that location.");
+                Explorer($"/select,\"{where}\""); break;
+            case "openData": Explorer($"\"{DataDir}\""); break;
+            case "exportCsv": ExportCsv(); break;
+            case "clearHistory": monitor.ClearHistory(); monitor.Save(); SendData(); Note("Usage history deleted"); break;
+            case "resetSettings":
+                settings = new AppSettings { Window = settings.Window };
+                settings.Save(DataDir); ApplyTheme(); await SendSettings(); Note("Default settings restored"); break;
         }
+    }
+
+    static void Explorer(string arguments) =>
+        Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), arguments))?.Dispose();
+
+    async Task BlockChosenFile()
+    {
+        using var pick = new OpenFileDialog { Title = "Choose a program to block", Filter = "Programs (*.exe)|*.exe", CheckFileExists = true };
+        if (pick.ShowDialog(this) != DialogResult.OK) return;
+        var path = Path.GetFullPath(pick.FileName);
+        var info = resolver.FromSaved(path.ToLowerInvariant(), Path.GetFileNameWithoutExtension(path), path);
+        await Task.Run(() => blocker.BlockApp(info.Path, info.Name));
+        await SendRules($"Blocked: {info.Name}");
+    }
+
+    void ExportCsv()
+    {
+        using var save = new SaveFileDialog
+        {
+            Title = "Export usage", Filter = "CSV file (*.csv)|*.csv", DefaultExt = "csv",
+            FileName = $"NetTurnstile usage {DateTime.Now:yyyy-MM-dd}.csv",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        };
+        if (save.ShowDialog(this) != DialogResult.OK) return;
+        var rows = monitor.ExportCsv(save.FileName);
+        Note($"Exported {rows} rows to {Path.GetFileName(save.FileName)}");
     }
 
     async Task Change(string key, JsonElement to)
@@ -163,16 +270,29 @@ public sealed class MainForm : Form
             "closeToTray" => settings with { CloseToTray = to.GetBoolean() },
             "notifyNew" => settings with { NotifyNew = to.GetBoolean() },
             "bits" => settings with { Bits = to.GetBoolean() },
+            "compact" => settings with { Compact = to.GetBoolean() },
+            "sort" when to.GetProperty("key").GetString() is "name" or "down" or "up" or "today" or "conns" =>
+                settings with { SortKey = to.GetProperty("key").GetString()!, SortDesc = to.GetProperty("desc").GetBoolean() },
+            "chartRange" when to.GetInt32() is 60 or 300 or 900 or 3600 => settings with { ChartRange = to.GetInt32() },
+            "monthlyLimitGb" when to.GetDouble() is >= 0 and <= 100000 => settings with { MonthlyLimitGb = Math.Round(to.GetDouble(), 1), LimitAlert = "" },
+            "keepDays" when to.GetInt32() is 0 or 30 or 90 or 365 => settings with { KeepDays = to.GetInt32() },
             _ => throw new InvalidOperationException("Unknown setting."),
         };
         settings.Save(DataDir);
-        ApplyTheme();
+        if (key == "theme") ApplyTheme();
+        if (key == "keepDays") monitor.Prune(settings.KeepDays);
     }
 
     async Task SendSettings()
     {
         var autostart = await Task.Run(() => Autostart.Enabled);
-        Send(new { type = "settings", theme = settings.Theme, closeToTray = settings.CloseToTray, notifyNew = settings.NotifyNew, bits = settings.Bits, autostart, version = Application.ProductVersion.Split('+')[0] });
+        Send(new
+        {
+            type = "settings", theme = settings.Theme, closeToTray = settings.CloseToTray, notifyNew = settings.NotifyNew, bits = settings.Bits,
+            compact = settings.Compact, sortKey = settings.SortKey, sortDesc = settings.SortDesc, chartRange = settings.ChartRange,
+            monthlyLimitGb = settings.MonthlyLimitGb, keepDays = settings.KeepDays, autostart, dataDir = DataDir,
+            version = Application.ProductVersion.Split('+')[0],
+        });
     }
 
     async Task SendRules(string? note = null)
@@ -180,6 +300,33 @@ public sealed class MainForm : Form
         var rules = await Task.Run(blocker.List);
         Send(new { type = "rules", rules = rules.Select(r => new { id = r.Id, kind = r.Kind, name = r.Name, value = r.Value }), note });
     }
+
+    void SendHistory(int days)
+    {
+        days = days is 30 or 90 ? days : 7;
+        var report = monitor.History(days);
+        var (monthDown, monthUp) = monitor.MonthTotal();
+        Send(new
+        {
+            type = "history", days,
+            list = report.Days.Select(d => new { date = d.Date.ToString("yyyy-MM-dd"), down = d.Down, up = d.Up }),
+            apps = report.Apps.OrderByDescending(a => a.Value.Down + a.Value.Up).Take(100).Select(a => new
+            {
+                id = a.Key, name = a.Value.Name, path = a.Value.Path, down = a.Value.Down, up = a.Value.Up,
+                icon = iconsSent.Contains(a.Key) ? null : IconOnce(a.Key, a.Value),
+            }),
+            month = new { down = monthDown, up = monthUp, limit = settings.MonthlyLimitGb * 1e9 },
+        });
+    }
+
+    string? IconOnce(string id, Usage usage)
+    {
+        var icon = resolver.FromSaved(id, usage.Name, usage.Path).Icon;
+        if (icon != null) iconsSent.Add(id);
+        return icon;
+    }
+
+    void Note(string text) => Send(new { type = "note", text });
 
     void Send(object message)
     {
