@@ -22,6 +22,7 @@ static class Program
         }
         if (args is ["--selftest", var outFile, var seconds]) return SelfTest(outFile, int.Parse(seconds));
         if (args is ["--export", var csv]) return Export(csv);
+        if (args is ["--cleanup"]) return Cleanup();
 
         using var mutex = new Mutex(true, "NetTurnstile-single-instance", out var first);
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, "NetTurnstile-show-window");
@@ -55,6 +56,22 @@ static class Program
             using (other)
                 if (other.Id != self.Id && other.SessionId == self.SessionId) other.WaitForExit(10000);
         return 0;
+    }
+
+    /// <summary>
+    /// Removes what would otherwise outlive the app: its firewall rules and its startup task.
+    /// The uninstaller runs this, so nothing stays blocked by a program that is no longer there.
+    /// </summary>
+    static int Cleanup()
+    {
+        try
+        {
+            var blocker = new FirewallBlocker();
+            foreach (var rule in blocker.List()) blocker.Unblock(rule.Id);
+            Autostart.Set(false);
+            return 0;
+        }
+        catch (Exception) { return 1; } // no window to report to; the exit code tells the uninstaller
     }
 
     /// <summary>Writes the saved usage history to a CSV file without opening a window.</summary>

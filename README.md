@@ -48,7 +48,21 @@
 
 ## Getting started
 
-There is no installer yet, so you build it from source. You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+1. Download **NetTurnstile-…-Setup.exe** from the [latest release](https://github.com/croivan/NetTurnstile/releases/latest).
+2. Run it. Windows asks for administrator rights, because NetTurnstile measures traffic per program and changes firewall rules.
+3. Start NetTurnstile from the Start menu.
+
+It is made for 64-bit Windows 11. Windows 10 should work too, but hasn't been tested. Everything it needs is in the installer, except WebView2, which Windows 11 already has and Setup checks for.
+
+The installer isn't signed yet, so Windows SmartScreen may show "Windows protected your PC". Choose **More info**, then **Run anyway**. Each release lists the SHA-256 of its installer if you want to check the download.
+
+**Updating:** run the newer Setup. It closes the running copy first and keeps your settings, history and blocks.
+
+**Uninstalling:** use *Installed apps* in Windows Settings. Everything you blocked is unblocked and the startup task is removed. Your settings and history stay in `%LOCALAPPDATA%\NetTurnstile`, delete that folder if you don't want them.
+
+### Building from source
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ```powershell
 git clone https://github.com/croivan/NetTurnstile.git
@@ -57,11 +71,7 @@ dotnet build NetTurnstile.csproj -c Release -o bin/app
 .\bin\app\NetTurnstile.exe
 ```
 
-Windows asks for administrator rights at launch. NetTurnstile needs them to measure traffic per program and to change firewall rules.
-
-To use **Start with Windows**, copy the contents of `bin\app` to `C:\Program Files\NetTurnstile` and run it from there. The startup task runs as administrator, so the app only allows it from a folder that other programs can't modify.
-
-A PC that only runs the built app needs the .NET 10 Desktop Runtime and WebView2, which is part of Windows 11.
+A copy built this way needs the .NET 10 Desktop Runtime. **Start with Windows** only works from `C:\Program Files\NetTurnstile`: the startup task runs as administrator, so the app only allows it from a folder that other programs can't modify.
 
 ## Using it
 
@@ -115,6 +125,7 @@ Remove-NetFirewallRule -Group NetTurnstile
 | `--export <file.csv>` | Writes the saved usage history to a CSV file without opening a window. |
 | `--data <folder>` | Keeps settings and history in another folder. Blocks are shared, because they live in Windows Firewall. |
 | `--selftest <file.json> <seconds>` | Records traffic for the given time and writes what it measured. |
+| `--cleanup` | Removes every block and the startup task. The uninstaller runs this. |
 
 ## Good to know
 
@@ -130,7 +141,7 @@ Remove-NetFirewallRule -Group NetTurnstile
 - [x] Monthly data limit with a warning
 - [ ] Show the country of each connection, and block whole countries
 - [ ] Timed blocks, for an hour or overnight
-- [ ] Installer
+- [x] Installer
 - [ ] macOS version, starting with monitoring
 
 ## Project layout
@@ -140,6 +151,25 @@ Remove-NetFirewallRule -Group NetTurnstile
 | `Core` | Traffic totals, usage history, settings and the interfaces each platform implements |
 | `Windows` | Event capture, app details, firewall and startup |
 | `ui` | The interface, a single HTML page shown through WebView2 |
+| `installer` | The Inno Setup script and the script that builds Setup |
 | `docs` | Images for this page |
 
 After changing the interface, refresh the screenshots with `node docs/screenshots.mjs` (needs Node.js and Microsoft Edge).
+
+## Making a release
+
+You need [Inno Setup](https://jrsoftware.org/isinfo.php) and the [GitHub CLI](https://cli.github.com/).
+
+1. Set the new `<Version>` in `NetTurnstile.csproj` and the version badge at the top of this page, then commit and push.
+2. Build the installer. It ends up in `dist`, next to a `.sha256` file:
+
+   ```powershell
+   .\installer\build.ps1
+   ```
+
+3. Install it over your own copy and check that it starts.
+4. Publish it. This creates the tag and the release page:
+
+   ```powershell
+   gh release create v0.4.0 (Get-Item dist\*-Setup.exe, dist\*.sha256) --title "NetTurnstile 0.4.0" --generate-notes
+   ```
