@@ -4,7 +4,9 @@
 
 # NetTurnstile
 
-**See what every program on your computer sends and receives, live. On Windows, block what you don't want.**
+**See what every program on your computer sends and receives, live. Block what you don't want.**
+
+For Windows and macOS. Blocking works on Windows only.
 
 ![Windows 11](https://img.shields.io/badge/Windows%2011-x64-257de0)
 ![macOS 14 or newer](https://img.shields.io/badge/macOS%2014+-monitoring%20only-5b6470)
@@ -12,6 +14,9 @@
 ![Version 0.8.0](https://img.shields.io/badge/version-0.8.0-e76624)
 ![MIT license](https://img.shields.io/badge/license-MIT-0a9a4a)
 [![CI](https://github.com/croivan/NetTurnstile/actions/workflows/ci.yml/badge.svg)](https://github.com/croivan/NetTurnstile/actions/workflows/ci.yml)
+[![Mac](https://github.com/croivan/NetTurnstile/actions/workflows/mac.yml/badge.svg)](https://github.com/croivan/NetTurnstile/actions/workflows/mac.yml)
+
+**[Download for Windows or macOS](https://github.com/croivan/NetTurnstile/releases/latest)** · [How to install](#getting-started)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/apps-dark.png">
@@ -27,17 +32,27 @@
 - **Live traffic.** Download and upload speed, updated every second. Look back over the last minute or the last hour.
 - **Per-app activity.** Current speed, today's total and open connections for every program. Sort by any column, search by name, or show only the apps that are active or blocked.
 - **Connections.** Open an app to see which servers it talks to, in which country, on which port, and how much it moves.
-- **Countries.** See which countries your PC is talking to right now and which apps are doing it.
-- **One-click blocking.** Stop a program, a single address, a range such as `203.0.113.0/24` or a whole country. You can also block a program that isn't running yet.
-- **Timed blocks.** Block something for an hour, a day or a week and it comes back by itself.
+- **Countries.** See which countries your computer is talking to right now and which apps are doing it.
+- **One-click blocking** (Windows). Stop a program, a single address, a range such as `203.0.113.0/24` or a whole country. You can also block a program that isn't running yet.
+- **Timed blocks** (Windows). Block something for an hour, a day or a week and it comes back by itself.
 - **Usage history.** Daily totals for the last 7, 30 or 90 days, the apps that used the most, and export to CSV.
 - **Connection history.** For any app, see which servers it talked to today, yesterday or over the last month: how much, in which country, at which hours and when last.
 - **Monthly data limit.** Set a limit and get a warning at 80% and at 100%.
 - **New app alerts.** Get notified when a program uses the network for the first time.
 - **Update notice.** Tells you when a newer version is out. It never downloads or installs anything by itself.
-- **Stays out of the way.** Runs next to the clock, starts with Windows if you want, and follows your light or dark theme.
+- **Stays out of the way.** Runs next to the clock or in the menu bar, starts with your computer if you want, and follows your light or dark theme.
 
-The [Mac version](#on-a-mac) does the monitoring part. It can't block anything yet.
+### Windows and macOS compared
+
+| | Windows | macOS |
+|---|:---:|:---:|
+| Live traffic, per app and per connection | ✓ | ✓ |
+| Countries | ✓ | ✓ |
+| Usage and connection history, CSV export | ✓ | ✓ |
+| Monthly limit, new app alerts, update notice | ✓ | ✓ |
+| Server names | ✓ | addresses only |
+| Blocking apps, addresses and countries | ✓ | – |
+| Administrator rights | needed | not needed |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/countries-dark.png">
@@ -67,6 +82,8 @@ The [Mac version](#on-a-mac) does the monitoring part. It can't block anything y
 
 ## Getting started
 
+### On Windows
+
 1. Download **NetTurnstile-…-Setup.exe** from the [latest release](https://github.com/croivan/NetTurnstile/releases/latest).
 2. Run it. Windows asks for administrator rights, because NetTurnstile measures traffic per program and changes firewall rules.
 3. Start NetTurnstile from the Start menu.
@@ -83,8 +100,17 @@ The installer isn't signed yet, so Windows SmartScreen may show "Windows protect
 
 The Mac version shows live traffic, connections, countries, usage and connection history. It needs macOS 14 or newer and runs on Apple silicon and Intel. It asks for no administrator rights.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/mac-dark.png">
+  <img src="docs/mac-light.png" alt="The Activity tab of the Mac version: the same graph and list of apps, without the Blocked tab and the Block buttons, and with addresses instead of server names">
+</picture>
+
 1. Download **NetTurnstile-…-Mac.dmg** from the [latest release](https://github.com/croivan/NetTurnstile/releases/latest), open it and drag NetTurnstile to *Applications*.
 2. Open it. The app isn't registered with Apple, so macOS refuses the first time. Go to *System Settings → Privacy & Security*, scroll down and choose **Open Anyway**. You only do this once per version.
+
+**Updating:** quit NetTurnstile from its icon in the menu bar, then drag the newer version to *Applications* and replace the old one. Your settings and history stay.
+
+**Uninstalling:** turn off **Open at login** in Settings, quit the app and move it to the Trash. Your settings and history stay in `~/Library/Application Support/NetTurnstile`, delete that folder if you don't want them.
 
 What is different from Windows:
 
@@ -92,8 +118,6 @@ What is different from Windows:
 - **Addresses instead of server names.** macOS doesn't tell other programs which name an address was looked up for.
 - Traffic is read once a second. A connection that opens and closes between two readings can be missed.
 - A program that uses one UDP socket for many servers shows up as *Several addresses*.
-
-Settings and history are kept in `~/Library/Application Support/NetTurnstile`. To uninstall, turn off **Open at login** in Settings, quit the app and move it to the Trash.
 
 ### Building from source
 
@@ -132,6 +156,8 @@ Mac/build.sh                                # the disk image, with the country l
 | Switch tabs | `Ctrl+1` to `Ctrl+4`. |
 | Change the graph's time span | Use the buttons above the graph. |
 
+On a Mac, use `⌘` instead of `Ctrl`. There is no Blocked tab, so the tabs are `⌘1` to `⌘3`.
+
 Rows stay where they are while the pointer is over the list, so a click never lands on the wrong app.
 
 ## How it works
@@ -139,6 +165,7 @@ Rows stay where they are while the pointer is over the list, so a click never la
 ```mermaid
 flowchart LR
     K["Windows kernel events<br/>(ETW)"] -->|bytes per process| M["Traffic monitor"]
+    N["nettop<br/>(macOS)"] -->|bytes per connection| M
     D["Windows DNS client events"] -->|server names| M
     C[("Country list")] -->|country of an address| M
     C -->|addresses of a country| F
@@ -150,9 +177,9 @@ flowchart LR
 
 - **Measuring.** Windows reports how many bytes each process sends and receives. On a Mac the numbers come from `nettop`, a tool that is part of macOS. NetTurnstile never sees the contents. Traffic that stays inside your computer isn't counted.
 - **Blocking.** Each block adds one outbound and one inbound rule to Windows Firewall, in a group called `NetTurnstile`. A country has thousands of address ranges, so its block is spread over several rules. NetTurnstile never touches any other rule. Blocks stay active when the app is closed.
-- **Countries.** The installer includes a list of which address ranges belong to which country: [server-country](https://github.com/sapics/ip-location-db) from the ip-location-db project, which is in the public domain. Addresses are looked up on your PC.
-- **Your data stays local.** Daily totals, connection history, known apps and settings are stored in `%LOCALAPPDATA%\NetTurnstile`. The app doesn't send your traffic data anywhere.
-- **Connection history is a record of where your apps went.** That includes the sites your browser opens, private windows too, as names of servers and not as pages. It is kept as long as usage history, 90 days unless you change it. You can turn it off in Settings, which also deletes what was saved.
+- **Countries.** The installer includes a list of which address ranges belong to which country: [server-country](https://github.com/sapics/ip-location-db) from the ip-location-db project, which is in the public domain. Addresses are looked up on your computer.
+- **Your data stays local.** Daily totals, connection history, known apps and settings are stored in `%LOCALAPPDATA%\NetTurnstile`, on a Mac in `~/Library/Application Support/NetTurnstile`. The app doesn't send your traffic data anywhere.
+- **Connection history is a record of where your apps went.** That includes the sites your browser opens, private windows too, as names or addresses of servers and not as pages. It is kept as long as usage history, 90 days unless you change it. You can turn it off in Settings, which also deletes what was saved.
 - **When it goes online.** Once a day NetTurnstile asks GitHub for the number of the newest version. You can turn that off in Settings. The only other time is when you choose **Update** for the country list, which downloads the current list from GitHub. Neither request contains anything about you or your traffic.
 
 ### Safety limits
@@ -186,6 +213,8 @@ Remove-NetFirewallRule -Group NetTurnstile
 
 ## Good to know
 
+What is said here about blocks and Windows services applies to Windows only.
+
 - Traffic is only counted while NetTurnstile is running, in its window or in the background. Usage totals don't include the time it was closed.
 - Programs that use their own encrypted DNS, such as some browsers, may show IP addresses instead of server names.
 - Connection history remembers each server per day, with the hours it was active, not every single connection. An app that talks to hundreds of addresses in a day, like file sharing, keeps its largest ones by name and the rest as one entry.
@@ -194,7 +223,7 @@ Remove-NetFirewallRule -Group NetTurnstile
 - A timed block is ended by NetTurnstile itself. If the app isn't running at that moment, the block ends the next time it starts.
 - A country is where an address is registered or hosted, which is not always where the company behind it sits. Large services answer from servers in many countries, so blocking one country rarely blocks a whole service.
 - The country list goes out of date slowly. Update it in Settings now and then; country blocks are rebuilt from the new list.
-- A program that runs for only a moment can show up as *Unknown app*, because it is gone before Windows can say which one it was.
+- A program that runs for only a moment can show up as *Unknown app*, because it is gone before the system can say which one it was.
 - The monthly limit counts calendar months.
 
 ## Roadmap
@@ -258,7 +287,7 @@ dotnet build Mac/NetTurnstile.Mac.csproj && tests/mac/run.sh
    ```
 
    GitHub then runs the unit tests, builds Setup and the Mac disk image with the country list of that day packed in, and puts them with their `.sha256` files into a draft release.
-3. Download Setup from the draft, install it over your own copy and check that it starts.
+3. Download Setup and the disk image from the draft, install them over your own copies and check that they start.
 4. Publish the draft on the [releases page](https://github.com/croivan/NetTurnstile/releases).
 
 To build Setup on your own PC instead, install [Inno Setup](https://jrsoftware.org/isinfo.php) and run `.\installer\build.ps1`. The result ends up in `dist`.

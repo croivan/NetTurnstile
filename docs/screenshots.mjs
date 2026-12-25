@@ -100,6 +100,10 @@ const stub = `<script>{const l=[];const w={addEventListener:(_,f)=>l.push(f),pos
   if(m.cmd==='expand')setTimeout(()=>l.forEach(f=>f({data:${JSON.stringify({ type: 'data', apps, chart, full: true, expanded: 'Web Browser', conns })}})))}};
   window.chrome??={};Object.defineProperty(window.chrome,'webview',{value:w})}</script>`;
 
+// The Mac version: monitoring only, and addresses where Windows knows names.
+const macStub = stub.replaceAll('"platform":"windows","canBlock":true', '"platform":"mac","canBlock":false').replaceAll('Windows services', 'mDNSResponder')
+  .replaceAll(JSON.stringify(conns), JSON.stringify(conns.map(c => ({ ...c, host: null })))).replaceAll(/"locked":"[^"]*"/g, '"locked":null');
+
 const shots = {
   apps: `document.querySelector('tr.app').click()`,
   countries: `document.querySelector('#view [data-v="countries"]').click()`,
@@ -107,6 +111,7 @@ const shots = {
   history: `document.getElementById('tUsage').click();setTimeout(()=>{document.querySelector('#histRows tr').click();document.querySelector('#aPeriod [data-v="7"]').click();document.activeElement.blur()},50)`,
   blocked: `document.getElementById('tRules').click()`,
   settings: `document.getElementById('tSet').click()`,
+  mac: `document.querySelector('tr.app').click()`,
 };
 // Edge returns before the picture is written, so wait until the file exists and stops growing.
 async function written(file) {
@@ -124,7 +129,7 @@ try {
       const output = resolve('docs', `${name}-${theme}.png`);
       rmSync(output, { force: true });
       const page = join(dir, `${name}-${theme}.html`);
-      writeFileSync(page, html.replace('(prefers-color-scheme:dark)', theme === 'dark' ? 'all' : 'not all').replace('<script>', () => stub + '<script>')
+      writeFileSync(page, html.replace('(prefers-color-scheme:dark)', theme === 'dark' ? 'all' : 'not all').replace('<script>', () => (name === 'mac' ? macStub : stub) + '<script>')
         .replace('</body>', () => `<script>setTimeout(()=>{${action};document.activeElement.blur()},100)</script></body>`));
       execFileSync(edge, ['--headless=new', '--do-not-de-elevate', `--user-data-dir=${join(dir, `profile-${name}-${theme}`)}`, '--no-first-run', '--hide-scrollbars', '--force-device-scale-factor=1.5', '--window-size=1120,760',
         '--virtual-time-budget=1500', `--screenshot=${output}`, pathToFileURL(page).href], { stdio: 'ignore' });
