@@ -16,6 +16,9 @@ public sealed class FirewallBlocker : IBlocker
     /// <summary>Windows refuses a rule with much more than 10,000 addresses, so a country is spread over several.</summary>
     const int AddressesPerRule = 5000;
 
+    /// <summary>The end of the year 9999, the last second a date can hold.</summary>
+    const long LastSecond = 253402300799;
+
     readonly Lock gate = new();
     List<BlockRule>? cache;
 
@@ -33,15 +36,26 @@ public sealed class FirewallBlocker : IBlocker
         foreach (dynamic r in policy.Rules)
         {
             if ((string?)r.Grouping != Group) continue;
-            var name = ((string)r.Name).Split('-');
-            var desc = ((string?)r.Description ?? "").Split('>', 3);
-            if (name.Length != 3 || desc.Length != 3) continue;
-            var kind = desc[0].Split('@');
-            DateTimeOffset? until = kind.Length == 2 && long.TryParse(kind[1], out var seconds) ? DateTimeOffset.FromUnixTimeSeconds(seconds) : null;
-            found[name[1]] = new BlockRule(name[1], kind[0], desc[2], desc[1], until);
+            if (Parse((string)r.Name, (string?)r.Description) is { } rule) found[rule.Id] = rule;
         }
         return found.Values.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
+
+    /// <summary>The block a firewall rule belongs to, or null when its name or description is not in this app's form.</summary>
+    public static BlockRule? Parse(string ruleName, string? description)
+    {
+        var name = ruleName.Split('-');
+        var desc = (description ?? "").Split('>', 3);
+        if (name.Length != 3 || desc.Length != 3) return null;
+        var kind = desc[0].Split('@');
+        // A time that no calendar holds, in a rule somebody edited, counts as no end time.
+        DateTimeOffset? until = kind.Length == 2 && long.TryParse(kind[1], out var seconds) && seconds is >= 0 and <= LastSecond ? DateTimeOffset.FromUnixTimeSeconds(seconds) : null;
+        return new BlockRule(name[1], kind[0], desc[2], desc[1], until);
+    }
+
+    /// <summary>The description that <see cref="Parse"/> reads back.</summary>
+    public static string Describe(string kind, string value, string name, DateTimeOffset? until) =>
+        $"{(until is { } end ? $"{kind}@{end.ToUnixTimeSeconds()}" : kind)}>{value}>{name.Replace('|', ' ')}";
 
     public void BlockApp(string path, string name, DateTimeOffset? until)
     {
@@ -52,16 +66,29 @@ public sealed class FirewallBlocker : IBlocker
 
     public void BlockAddress(string address, DateTimeOffset? until)
     {
+        var value = CheckAddress(address, Essential());
+        Add("ip", value, value, until, r => r.RemoteAddresses = value);
+    }
+
+    /// <summary>
+    /// The address or range the way the firewall takes it. Refuses what is not an address, what would block
+    /// a large part of the internet, and what contains one of the <paramref name="essential"/> addresses.
+    /// </summary>
+    public static string CheckAddress(string address, IEnumerable<IPAddress> essential)
+    {
         address = address.Trim();
-        if (!address.Contains('/') && IPAddress.TryParse(address, out var one)) address = $"{one}/{(one.GetAddressBytes().Length * 8)}";
-        if (!IPNetwork.TryParse(address, out var net)) throw new InvalidOperationException("Enter a valid IP address, such as 203.0.113.5 or 203.0.113.0/24.");
+        var slash = address.IndexOf('/');
+        var start = slash < 0 ? address : address[..slash];
+        // "203.0.113" and "010.0.0.1" also read as addresses, only not as the ones they look like: 203.0.0.113 and 8.0.0.1.
+        var plain = IPAddress.TryParse(start, out var one) && (one.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || one.ToString() == start);
+        if (plain && slash < 0) address = $"{one}/{(one!.GetAddressBytes().Length * 8)}";
+        if (!plain || !IPNetwork.TryParse(address, out var net)) throw new InvalidOperationException("Enter a valid IP address, such as 203.0.113.5 or 203.0.113.0/24.");
         var v4 = net.BaseAddress.GetAddressBytes().Length == 4;
         if (net.PrefixLength < (v4 ? 8 : 16)) throw new InvalidOperationException("That range is too wide. It would block a large part of the internet.");
-        foreach (var ip in Essential())
+        foreach (var ip in essential)
             if (net.Contains(ip)) throw new InvalidOperationException($"That includes {ip} (this PC, your router or DNS), so you would lose your connection.");
         var single = net.PrefixLength == (v4 ? 32 : 128);
-        var value = single ? net.BaseAddress.ToString() : net.ToString();
-        Add("ip", value, value, until, r => r.RemoteAddresses = value);
+        return single ? net.BaseAddress.ToString() : net.ToString();
     }
 
     public int BlockCountry(string code, string name, IReadOnlyList<AddressRange> ranges, DateTimeOffset? until)
@@ -94,7 +121,6 @@ public sealed class FirewallBlocker : IBlocker
             if (List().Any(r => r.Kind == kind && r.Value.Equals(value, StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException("That is already blocked.");
             var id = Guid.NewGuid().ToString("N")[..12];
-            var stamp = until is { } end ? $"{kind}@{end.ToUnixTimeSeconds()}" : kind;
             dynamic policy = Create("HNetCfg.FwPolicy2");
             try
             {
@@ -103,7 +129,7 @@ public sealed class FirewallBlocker : IBlocker
                     {
                         dynamic r = Create("HNetCfg.FWRule");
                         r.Name = $"{Group}-{id}-{tag}{(part > 0 ? part + 1 : "")}";
-                        r.Description = $"{stamp}>{value}>{name.Replace('|', ' ')}";
+                        r.Description = Describe(kind, value, name, until);
                         r.Grouping = Group;
                         r.Direction = dir;
                         r.Action = ActionBlock;

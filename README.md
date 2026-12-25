@@ -186,9 +186,28 @@ Remove-NetFirewallRule -Group NetTurnstile
 | `Windows` | Event capture, app details, firewall and startup |
 | `ui` | The interface, a single HTML page shown through WebView2 |
 | `installer` | The Inno Setup script and the script that builds Setup |
+| `tests` | Unit tests, and UI tests that drive the real window |
 | `docs` | Images for this page |
 
 After changing the interface, refresh the screenshots with `node docs/screenshots.mjs` (needs Node.js and Microsoft Edge).
+
+## Testing
+
+The unit tests need only the .NET 10 SDK. They cover the logic that needs no window and no firewall: totals and rates, the change of day, usage and connection history, the country list, the text of firewall rules and which addresses are refused.
+
+```powershell
+dotnet test tests/NetTurnstile.Tests
+```
+
+The UI tests click through the real window of a Debug build and check what it does to Windows. They need [Node.js](https://nodejs.org/) 22 or newer and are run by hand:
+
+```powershell
+dotnet build
+.\tests\ui\run.ps1                             # the check for new versions; no administrator rights needed
+.\tests\ui\run.ps1 -Suites blocking,history    # real firewall rules and real traffic; from an elevated prompt
+```
+
+The elevated suites take about ten minutes. They stop a running NetTurnstile and start it again afterwards, and they set your own blocks aside and put them back, so that only rules a test created are ever removed. `Get-Help .\tests\ui\run.ps1` has the details.
 
 ## Making a release
 

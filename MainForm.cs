@@ -35,7 +35,7 @@ public sealed class MainForm : Form
     public MainForm(bool startInTray)
     {
         this.startInTray = startInTray;
-        monitor = new TrafficMonitor(resolver, new UsageStore(DataDir), DataDir) { Locate = ip => countries?.Find(ip), KeepConnections = settings.KeepConnections };
+        monitor = new TrafficMonitor(resolver, new UsageStore(DataDir), DataDir, TimeProvider.System) { Locate = ip => countries?.Find(ip), KeepConnections = settings.KeepConnections };
         Text = "NetTurnstile";
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         MinimumSize = new Size(720, 480);

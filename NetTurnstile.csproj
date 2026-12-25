@@ -17,6 +17,9 @@
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.2.8" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
     <EmbeddedResource Include="ui\index.html" LogicalName="index.html" />
+    <!-- the tests are their own project in a folder below this one -->
+    <Compile Remove="tests\**" />
+    <None Remove="tests\**" />
   </ItemGroup>
 </Project>
 

@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace NetTurnstile.Core;
 
 /// <summary>Turns raw network events into per-app rates, daily totals and connections.</summary>
-public sealed class TrafficMonitor(IAppResolver resolver, UsageStore store, string dataDir)
+public sealed class TrafficMonitor(IAppResolver resolver, UsageStore store, string dataDir, TimeProvider clock)
 {
     const int ChartSeconds = 3600;
     static readonly TimeSpan ConnectionLifetime = TimeSpan.FromMinutes(5);
@@ -37,8 +37,8 @@ public sealed class TrafficMonitor(IAppResolver resolver, UsageStore store, stri
     }
 
     readonly DayFiles<Dictionary<string, Seen[]>> connFiles = new(dataDir, "conns-");
-    long nowSeconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-    int hourBit = 1 << DateTime.Now.Hour;
+    long nowSeconds = clock.GetUtcNow().ToUnixTimeSeconds();
+    int hourBit = 1 << clock.GetLocalNow().Hour;
     bool keepConnections;
     readonly Lock gate = new();
     readonly Dictionary<int, App> byPid = [];
@@ -47,7 +47,7 @@ public sealed class TrafficMonitor(IAppResolver resolver, UsageStore store, stri
     readonly Dictionary<IPAddress, string> names = [];
     readonly HashSet<string> known = [];
     readonly Queue<long[]> chart = new();
-    DateOnly day = DateOnly.FromDateTime(DateTime.Now);
+    DateOnly day = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
     long nowDown, nowUp;
 
     /// <summary>Tells which country an address is in. Stays unset until country data is available.</summary>
@@ -229,7 +229,7 @@ public sealed class TrafficMonitor(IAppResolver resolver, UsageStore store, stri
             var key = (e.Remote, e.Port, e.Udp);
             if (!app.Conns.TryGetValue(key, out var c))
                 app.Conns[key] = c = new Conn { Remote = e.Remote, Port = e.Port, Udp = e.Udp };
-            c.Last = DateTime.UtcNow;
+            c.Last = clock.GetUtcNow().UtcDateTime;
             if (e.Down) { app.SecDown += e.Bytes; app.TodayDown += e.Bytes; c.SecDown += e.Bytes; c.Down += e.Bytes; }
             else { app.SecUp += e.Bytes; app.TodayUp += e.Bytes; c.SecUp += e.Bytes; c.Up += e.Bytes; }
             if (!keepConnections) return;
@@ -247,7 +247,7 @@ public sealed class TrafficMonitor(IAppResolver resolver, UsageStore store, stri
 
     public void OnExit(int pid)
     {
-        lock (gate) if (byPid.ContainsKey(pid)) exited[pid] = DateTime.UtcNow;
+        lock (gate) if (byPid.ContainsKey(pid)) exited[pid] = clock.GetUtcNow().UtcDateTime;
     }
 
     /// <summary>Call once a second.</summary>
@@ -255,9 +255,9 @@ public sealed class TrafficMonitor(IAppResolver resolver, UsageStore store, stri
     {
         lock (gate)
         {
-            var now = DateTime.UtcNow;
+            var now = clock.GetUtcNow().UtcDateTime;
             nowSeconds = new DateTimeOffset(now).ToUnixTimeSeconds();
-            hourBit = 1 << DateTime.Now.Hour;
+            hourBit = 1 << clock.GetLocalNow().Hour;
             long down = 0, up = 0;
             foreach (var a in apps.Values)
             {
@@ -270,14 +270,14 @@ public sealed class TrafficMonitor(IAppResolver resolver, UsageStore store, stri
                 }
             }
             (nowDown, nowUp) = (down, up);
-            chart.Enqueue([DateTimeOffset.UtcNow.ToUnixTimeSeconds(), down, up]);
+            chart.Enqueue([nowSeconds, down, up]);
             while (chart.Count > ChartSeconds) chart.Dequeue();
 
             // Process ids get reused, so forget them shortly after the process ends.
             foreach (var (pid, at) in exited)
                 if (now - at > ExitGrace) { exited.Remove(pid); byPid.Remove(pid); }
         }
-        var today = DateOnly.FromDateTime(DateTime.Now);
+        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
         if (today == day) return;
         Save();
         SaveConnections();

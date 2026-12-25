@@ -92,7 +92,7 @@ static class Program
     /// <summary>Writes the saved usage history to a CSV file without opening a window.</summary>
     static int Export(string file)
     {
-        var monitor = new TrafficMonitor(new WindowsAppResolver(), new UsageStore(DataDir), DataDir);
+        var monitor = new TrafficMonitor(new WindowsAppResolver(), new UsageStore(DataDir), DataDir, TimeProvider.System);
         monitor.Load();
         monitor.ExportCsv(file);
         return 0;
@@ -102,7 +102,7 @@ static class Program
     static int SelfTest(string outFile, int seconds)
     {
         var temp = Path.GetTempPath();
-        var monitor = new TrafficMonitor(new WindowsAppResolver(), new UsageStore(temp), temp);
+        var monitor = new TrafficMonitor(new WindowsAppResolver(), new UsageStore(temp), temp, TimeProvider.System);
         using var source = new EtwTrafficSource();
         source.Traffic += monitor.OnTraffic; source.NameResolved += monitor.OnName; source.ProcessExited += monitor.OnExit;
         source.Start();
