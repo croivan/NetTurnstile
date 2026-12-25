@@ -10,6 +10,17 @@ static class Program
     internal static string DataDir { get; private set; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetTurnstile");
 
+    /// <summary>
+    /// A Debug build started with NETTURNSTILE_TEST_COPY set runs next to the installed copy, for UI tests:
+    /// under its own name and without measuring, so it needs no administrator rights and stops nothing.
+    /// </summary>
+    internal static bool TestCopy =>
+#if DEBUG
+        Environment.GetEnvironmentVariable("NETTURNSTILE_TEST_COPY") is not null;
+#else
+        false;
+#endif
+
     [STAThread]
     static int Main(string[] args)
     {
@@ -24,9 +35,13 @@ static class Program
         if (args is ["--export", var csv]) return Export(csv);
         if (args is ["--cleanup"]) return Cleanup();
 
-        using var mutex = new Mutex(true, "NetTurnstile-single-instance", out var first);
-        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, "NetTurnstile-show-window");
-        using var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "NetTurnstile-quit");
+        var name = "NetTurnstile";
+#if DEBUG
+        if (TestCopy) name += "-test";
+#endif
+        using var mutex = new Mutex(true, name + "-single-instance", out var first);
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, name + "-show-window");
+        using var quit = new EventWaitHandle(false, EventResetMode.AutoReset, name + "-quit");
         if (args.Contains("--quit")) return first ? 0 : StopRunningCopy(mutex, quit);
         if (!first) { show.Set(); return 0; } // bring the running copy to the front
 

@@ -8,7 +8,7 @@
 
 ![Windows 11](https://img.shields.io/badge/Windows%2011-x64-257de0)
 ![.NET 10](https://img.shields.io/badge/.NET-10-6a4ce2)
-![Version 0.5.0](https://img.shields.io/badge/version-0.5.0-e76624)
+![Version 0.6.0](https://img.shields.io/badge/version-0.6.0-e76624)
 ![MIT license](https://img.shields.io/badge/license-MIT-0a9a4a)
 
 <picture>
@@ -31,6 +31,7 @@
 - **Usage history.** Daily totals for the last 7, 30 or 90 days, the apps that used the most, and export to CSV.
 - **Monthly data limit.** Set a limit and get a warning at 80% and at 100%.
 - **New app alerts.** Get notified when a program uses the network for the first time.
+- **Update notice.** Tells you when a newer version is out. It never downloads or installs anything by itself.
 - **Stays out of the way.** Runs next to the clock, starts with Windows if you want, and follows your light or dark theme.
 
 <picture>
@@ -64,7 +65,7 @@ It is made for 64-bit Windows 11. Windows 10 should work too, but hasn't been te
 
 The installer isn't signed yet, so Windows SmartScreen may show "Windows protected your PC". Choose **More info**, then **Run anyway**. Each release lists the SHA-256 of its installer if you want to check the download.
 
-**Updating:** run the newer Setup. It closes the running copy first and keeps your settings, history and blocks.
+**Updating:** NetTurnstile shows a button at the top of its window when a newer version is out. The button opens the download page; run the newer Setup from there. It closes the running copy first and keeps your settings, history and blocks.
 
 **Uninstalling:** use *Installed apps* in Windows Settings. Everything you blocked is unblocked and the startup task is removed. Your settings and history stay in `%LOCALAPPDATA%\NetTurnstile`, delete that folder if you don't want them.
 
@@ -114,7 +115,8 @@ flowchart LR
 - **Measuring.** Windows reports how many bytes each process sends and receives. NetTurnstile never sees the contents. Traffic that stays inside your PC isn't counted.
 - **Blocking.** Each block adds one outbound and one inbound rule to Windows Firewall, in a group called `NetTurnstile`. A country has thousands of address ranges, so its block is spread over several rules. NetTurnstile never touches any other rule. Blocks stay active when the app is closed.
 - **Countries.** The installer includes a list of which address ranges belong to which country: [server-country](https://github.com/sapics/ip-location-db) from the ip-location-db project, which is in the public domain. Addresses are looked up on your PC.
-- **Your data stays local.** Daily totals, known apps and settings are stored in `%LOCALAPPDATA%\NetTurnstile`. The app doesn't send your traffic data anywhere. It goes online only when you choose **Update** for the country list in Settings, which downloads the current list from GitHub.
+- **Your data stays local.** Daily totals, known apps and settings are stored in `%LOCALAPPDATA%\NetTurnstile`. The app doesn't send your traffic data anywhere.
+- **When it goes online.** Once a day NetTurnstile asks GitHub for the number of the newest version. You can turn that off in Settings. The only other time is when you choose **Update** for the country list, which downloads the current list from GitHub. Neither request contains anything about you or your traffic.
 
 ### Safety limits
 
@@ -162,7 +164,7 @@ Remove-NetFirewallRule -Group NetTurnstile
 - [x] Show the country of each connection, and block whole countries
 - [x] Timed blocks
 - [x] Installer
-- [ ] Tell you when a newer version is available
+- [x] Tell you when a newer version is available
 - [ ] macOS version, starting with monitoring
 
 ## Project layout
@@ -189,10 +191,10 @@ You need [Inno Setup](https://jrsoftware.org/isinfo.php) and the [GitHub CLI](ht
    ```
 
 3. Install it over your own copy and check that it starts.
-4. Publish it. This creates the tag and the release page:
+4. Publish it. This creates the tag and the release page. The tag has to be the version with a `v` in front, because that is what installed copies compare their own version with:
 
    ```powershell
-   gh release create v0.5.0 (Get-Item dist\*-Setup.exe, dist\*.sha256) --title "NetTurnstile 0.5.0" --generate-notes
+   gh release create v0.6.0 (Get-Item dist\*-Setup.exe, dist\*.sha256) --title "NetTurnstile 0.6.0" --generate-notes
    ```
 
 ## License

@@ -72,7 +72,7 @@ const history = n => {
 
 const messages = [
   { type: 'settings', theme: 'system', closeToTray: true, notifyNew: true, bits: false, autostart: true, compact: false, sortKey: 'today', sortDesc: true, chartRange: 300,
-    monthlyLimitGb: 100, keepDays: 90, dataDir: 'C:\\Users\\you\\AppData\\Local\\NetTurnstile', countryData: '2026-01-12', version: readFileSync('NetTurnstile.csproj', 'utf8').match(/<Version>(.+?)</)[1] },
+    monthlyLimitGb: 100, keepDays: 90, dataDir: 'C:\\Users\\you\\AppData\\Local\\NetTurnstile', countryData: '2026-01-12', checkUpdates: true, update: null, updateChecked: '2026-01-15T09:30:00Z', version: readFileSync('NetTurnstile.csproj', 'utf8').match(/<Version>(.+?)</)[1] },
   { type: 'data', apps, chart, full: true, expanded: null, conns: null },
   { type: 'rules', rules },
 ];

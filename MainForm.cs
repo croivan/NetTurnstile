@@ -28,7 +28,7 @@ public sealed class MainForm : Form
     AppSettings settings = AppSettings.Load(DataDir);
     volatile CountryData? countries;
     string? expanded;
-    bool ready, sendFull = true, exiting, wasShown, maximizeOnShow, byCountry, endingBlocks, updatingCountries;
+    bool ready, sendFull = true, exiting, wasShown, maximizeOnShow, byCountry, endingBlocks, updatingCountries, checkingUpdate;
     int ticks;
 
     public MainForm(bool startInTray)
@@ -148,7 +148,7 @@ public sealed class MainForm : Form
         source.NameResolved += monitor.OnName;
         source.ProcessExited += monitor.OnExit;
         source.Failed += m => BeginInvoke(() => Send(new { type = "error", text = "Traffic monitoring stopped: " + m }));
-        source.Start();
+        if (!Program.TestCopy) source.Start(); // measuring belongs to the installed copy; two can't share it
         timer.Start();
         if (startInTray) Hide();
     }
@@ -168,6 +168,7 @@ public sealed class MainForm : Form
         monitor.Tick();
         ticks++;
         if (ticks % 5 == 0) _ = EndTimedBlocks();
+        if (ticks % 600 == 20 && settings.CheckUpdates && UpdateCheckDue) _ = CheckForUpdateQuietly();
         if (ticks % 30 == 0) { monitor.Save(); WarnAboutLimit(); }
         if (ticks % 10 == 0) Announce();
         if (ticks % 3600 == 0) monitor.Prune(settings.KeepDays);
@@ -219,6 +220,53 @@ public sealed class MainForm : Form
             if (ready) Send(new { type = "error", text = "A timed block could not be removed: " + ex.Message });
         }
         finally { endingBlocks = false; }
+    }
+
+    static readonly Version Current = Version.Parse(Application.ProductVersion.Split('+')[0]);
+
+    /// <summary>The newer version GitHub reported, if there is one.</summary>
+    string? NewVersion => Version.TryParse(settings.UpdateSeen, out var seen) && seen > Current ? seen.ToString() : null;
+
+    /// <summary>Once a day. A check dated in the future means the clock was changed, so that one does not count.</summary>
+    bool UpdateCheckDue => settings.UpdateChecked is not { } last || last < DateTime.UtcNow.AddDays(-1) || last > DateTime.UtcNow;
+
+    /// <summary>asked is true when the user pressed the button and waits for an answer.</summary>
+    async Task CheckForUpdate(bool asked)
+    {
+        if (checkingUpdate) return;
+        checkingUpdate = true;
+        try
+        {
+            Version? latest;
+            try { latest = await UpdateCheck.LatestAsync(); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException)
+            {
+                if (asked) throw new InvalidOperationException("Couldn’t check for a new version. Try again later.", ex);
+                return; // being offline is normal; the next round tries again
+            }
+            settings = settings with { UpdateChecked = DateTime.UtcNow, UpdateSeen = latest?.ToString() ?? "" };
+            if (NewVersion is { } found && settings.UpdateNotified != found)
+            {
+                settings = settings with { UpdateNotified = found };
+                tray.ShowBalloonTip(10000, "A new version is available", $"NetTurnstile {found} is ready to download. Open NetTurnstile to get it.", ToolTipIcon.Info);
+            }
+            settings.Save(DataDir);
+            if (asked) Note(NewVersion is { } version ? $"Version {version} is available" : "You have the latest version");
+        }
+        finally
+        {
+            checkingUpdate = false;
+            if (ready) await SendSettings();
+        }
+    }
+
+    async Task CheckForUpdateQuietly()
+    {
+        try { await CheckForUpdate(false); }
+        catch (Exception ex) // runs on a timer with nobody waiting for it
+        {
+            if (ready) Send(new { type = "error", text = "Checking for a new version failed: " + ex.Message });
+        }
     }
 
     void SendData()
@@ -279,6 +327,9 @@ public sealed class MainForm : Form
                 await SendRules(Blocked(land, landUntil) + (kept == 0 ? "" : kept == 1 ? ". One address this PC needs stays reachable." : $". {kept} addresses this PC needs stay reachable."));
                 break;
             case "updateCountries": await UpdateCountries(); break;
+            case "checkUpdate": await CheckForUpdate(true); break;
+            // Through Explorer the browser opens with the user's own rights, not with this app's administrator rights.
+            case "openUpdate": Explorer($"\"{UpdateCheck.ReleasesPage}\""); break;
             case "unblock": var id = Arg(); await Task.Run(() => blocker.Unblock(id)); await SendRules("Unblocked"); break;
             case "unblockAll":
                 var removed = 0;
@@ -299,7 +350,7 @@ public sealed class MainForm : Form
             case "exportCsv": ExportCsv(); break;
             case "clearHistory": monitor.ClearHistory(); monitor.Save(); SendData(); Note("Usage history deleted"); break;
             case "resetSettings":
-                settings = new AppSettings { Window = settings.Window };
+                settings = new AppSettings { Window = settings.Window, UpdateChecked = settings.UpdateChecked, UpdateSeen = settings.UpdateSeen, UpdateNotified = settings.UpdateNotified };
                 settings.Save(DataDir); ApplyTheme(); await SendSettings(); Note("Default settings restored"); break;
         }
     }
@@ -376,6 +427,7 @@ public sealed class MainForm : Form
             "notifyNew" => settings with { NotifyNew = to.GetBoolean() },
             "bits" => settings with { Bits = to.GetBoolean() },
             "compact" => settings with { Compact = to.GetBoolean() },
+            "checkUpdates" => settings with { CheckUpdates = to.GetBoolean() },
             "sort" when to.GetProperty("key").GetString() is "name" or "down" or "up" or "today" or "conns" =>
                 settings with { SortKey = to.GetProperty("key").GetString()!, SortDesc = to.GetProperty("desc").GetBoolean() },
             "chartRange" when to.GetInt32() is 60 or 300 or 900 or 3600 => settings with { ChartRange = to.GetInt32() },
@@ -397,6 +449,7 @@ public sealed class MainForm : Form
             compact = settings.Compact, sortKey = settings.SortKey, sortDesc = settings.SortDesc, chartRange = settings.ChartRange,
             monthlyLimitGb = settings.MonthlyLimitGb, keepDays = settings.KeepDays, autostart, dataDir = DataDir,
             countryData = countries?.Date.ToString("yyyy-MM-dd"),
+            checkUpdates = settings.CheckUpdates, update = NewVersion, updateChecked = settings.UpdateChecked?.ToString("o"),
             version = Application.ProductVersion.Split('+')[0],
         });
     }

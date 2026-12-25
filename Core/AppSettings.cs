@@ -18,6 +18,15 @@ public sealed record AppSettings
     /// <summary>The last limit warning shown, as "2026-12:80", so each level is announced once a month.</summary>
     public string LimitAlert { get; init; } = "";
 
+    public bool CheckUpdates { get; init; } = true;
+
+    /// <summary>When GitHub was last asked for the newest version, in UTC.</summary>
+    public DateTime? UpdateChecked { get; init; }
+
+    /// <summary>The newest version GitHub reported, and the one a notification was already shown for.</summary>
+    public string UpdateSeen { get; init; } = "";
+    public string UpdateNotified { get; init; } = "";
+
     /// <summary>Left, top, width, height and 1 when maximized.</summary>
     public int[]? Window { get; init; }
 

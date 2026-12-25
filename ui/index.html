@@ -28,7 +28,9 @@ input[type=search],input[type=text],input[type=number],select{background:var(--s
 .tab{border-color:transparent;background:none;padding:6px 14px;color:var(--ink2);font-weight:500}
 .tab[aria-selected=true]{background:var(--surface);border-color:var(--border);color:var(--ink);font-weight:600}
 .pill{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:10px;background:var(--press);font-size:12px;font-weight:600;text-align:center}
-.mini{margin-left:auto;display:flex;gap:18px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.right{margin-left:auto;display:flex;align-items:center;gap:18px}
+.upd{border-color:var(--down);font-weight:600}
+.mini{display:flex;gap:18px;color:var(--ink2);font-variant-numeric:tabular-nums}
 .mini span{display:flex;align-items:center;gap:6px}
 .panel{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
 .bar{display:flex;gap:8px;align-items:center;flex:none}
@@ -130,7 +132,10 @@ dialog label{display:flex;align-items:center;gap:10px;margin:0 0 16px}dialog sel
   <button class="tab" role="tab" id="tUsage" data-tab="usage" aria-selected="false">Usage</button>
   <button class="tab" role="tab" id="tRules" data-tab="rules" aria-selected="false">Blocked<span class="pill" id="ruleCount" hidden></span></button>
   <button class="tab" role="tab" id="tSet" data-tab="settings" aria-selected="false">Settings</button>
-  <div class="mini" id="mini" hidden><span><span class="key c-down"></span><span id="md">–</span></span><span><span class="key c-up"></span><span id="mu">–</span></span></div>
+  <div class="right">
+    <div class="mini" id="mini" hidden><span><span class="key c-down"></span><span id="md">–</span></span><span><span class="key c-up"></span><span id="mu">–</span></span></div>
+    <button class="upd" id="upd" title="Opens the download page in your browser" hidden></button>
+  </div>
 </nav>
 
 <section class="panel" id="pLive">
@@ -252,6 +257,9 @@ dialog label{display:flex;align-items:center;gap:10px;margin:0 0 16px}dialog sel
     <div class="row"><label for="s_limit"><b>Monthly data limit</b><span class="sub">Warns you at 80% and 100%. Leave empty to turn it off.</span></label><input type="number" id="s_limit" min="0" max="100000" step="1" placeholder="Off"><span>GB</span></div>
     <h3>Countries</h3>
     <div class="row"><div><b>Country list</b><span class="sub" id="geoInfo"></span></div><button id="geoUpdate">Update</button></div>
+    <h3>Updates</h3>
+    <div class="row"><label for="s_checkUpdates"><b>Check for new versions</b><span class="sub">Once a day, NetTurnstile asks GitHub for the number of the newest version. It doesn’t download or install anything.</span></label><input type="checkbox" class="sw" id="s_checkUpdates"></div>
+    <div class="row"><div><b>Version</b><span class="sub" id="verInfo"></span></div><button class="upd" id="getUpdate" title="Opens the download page in your browser" hidden>Get the new version</button><button id="checkUpdate">Check now</button></div>
     <h3>Data</h3>
     <div class="row"><label for="s_keepDays"><b>Keep usage history</b><span class="sub">Older days are deleted automatically.</span></label><select id="s_keepDays"><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option><option value="0">Forever</option></select></div>
     <div class="row"><div><b>Data folder</b><span class="sub" id="dataDir"></span></div><button id="openData">Open folder</button></div>
@@ -279,9 +287,10 @@ const st = {
   tab: 'live', chart: [], apps: [], rules: [], open: null, filter: 'all', range: 300, bits: false, hoverX: null,
   sort: { key: 'today', desc: true }, ruleSort: { key: 'name', desc: false }, histSort: { key: 'total', desc: true },
   hist: null, days: 7, histView: 'chart', hoverDay: null, cfg: null,
-  view: 'apps', lands: [], landSort: { key: 'conns', desc: true }, updatingGeo: false,
+  view: 'apps', lands: [], landSort: { key: 'conns', desc: true }, updatingGeo: false, checkingUpdate: false,
 };
 const icons = {}, rows = new Map(), conns = new Map(), landRows = new Map();
+const switches = ['autostart', 'closeToTray', 'notifyNew', 'compact', 'checkUpdates'];
 
 // ---------- formatting ----------
 const nf = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
@@ -404,11 +413,21 @@ function applySettings(m) {
   st.cfg = m; st.bits = m.bits; st.range = m.chartRange; st.sort.key = m.sortKey; st.sort.desc = m.sortDesc;
   document.body.classList.toggle('compact', m.compact);
   $('s_theme').value = m.theme; $('s_bits').value = m.bits ? 'bits' : 'bytes'; $('s_keepDays').value = m.keepDays;
-  for (const k of ['autostart', 'closeToTray', 'notifyNew', 'compact']) $('s_' + k).checked = m[k];
+  for (const k of switches) $('s_' + k).checked = m[k];
   if (document.activeElement !== $('s_limit')) $('s_limit').value = m.monthlyLimitGb || '';
   $('dataDir').textContent = m.dataDir; $('ver').textContent = 'NetTurnstile ' + m.version;
-  st.updatingGeo = false; drawGeo();
+  st.updatingGeo = st.checkingUpdate = false; drawGeo(); drawUpdate();
   paintSort(); paintRange(); drawNow(); drawChart(); drawList(true); drawHistory();
+}
+function drawUpdate() {
+  const m = st.cfg; if (!m) return;
+  $('upd').hidden = $('getUpdate').hidden = !m.update;
+  $('upd').textContent = `Version ${m.update} is available`;
+  const checked = m.updateChecked ? `Checked ${dayClock.format(new Date(m.updateChecked))}.` : 'Not checked yet.';
+  $('verInfo').textContent = m.update ? `Version ${m.update} is available. You have ${m.version}.`
+    : m.updateChecked ? `You have ${m.version}, the latest version. ${checked}` : `You have ${m.version}. ${checked}`;
+  $('checkUpdate').textContent = st.checkingUpdate ? 'Checking…' : 'Check now';
+  $('checkUpdate').disabled = st.checkingUpdate;
 }
 function drawGeo() {
   const date = st.cfg?.countryData;
@@ -770,7 +789,9 @@ $('unblockAll').onclick = () => ask(`Remove all ${st.rules.length} blocks?`, 'Ev
 // ---------- settings ----------
 $('s_theme').onchange = e => setting('theme', e.target.value);
 $('s_bits').onchange = e => setting('bits', e.target.value === 'bits');
-for (const k of ['autostart', 'closeToTray', 'notifyNew', 'compact']) $('s_' + k).onchange = e => setting(k, e.target.checked);
+for (const k of switches) $('s_' + k).onchange = e => setting(k, e.target.checked);
+$('checkUpdate').onclick = () => { st.checkingUpdate = true; drawUpdate(); send('checkUpdate'); };
+$('upd').onclick = $('getUpdate').onclick = () => send('openUpdate');
 $('s_limit').onchange = e => { const v = parseFloat(e.target.value); setting('monthlyLimitGb', v > 0 ? v : 0); };
 $('s_keepDays').onchange = e => {
   const to = +e.target.value, from = st.cfg.keepDays, go = () => setting('keepDays', to);
