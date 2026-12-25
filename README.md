@@ -116,7 +116,7 @@ What is different from Windows:
 
 - **No blocking.** macOS lets an app filter other apps' traffic only with a network extension, and that needs a paid Apple developer account.
 - **Addresses instead of server names.** macOS doesn't tell other programs which name an address was looked up for.
-- Traffic is read once a second. A connection that opens and closes between two readings can be missed.
+- **Slightly lower totals.** Traffic is read once a second. What arrives between the last reading and the moment a connection closes isn't counted, and a connection that opens and closes in between is missed.
 - A program that uses one UDP socket for many servers shows up as *Several addresses*.
 
 ### Building from source

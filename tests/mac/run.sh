@@ -33,7 +33,9 @@ echo "== measuring"
 "$exe" --selftest "$out/measured.json" 24 > "$out/selftest.log" 2>&1 &
 tester=$!
 sleep 6
-got=$("$curl" -s -o /dev/null -w '%{size_download}' --limit-rate 3M --max-time 15 "${url}20000000")
+# nettop is read once a second, so what arrives right before a connection closes is lost. A slow second download over the
+# same connection keeps it open until the first one has been counted in full.
+got=$("$curl" -s -o /dev/null -w '%{size_download}' --limit-rate 3M --max-time 15 "${url}20000000" --next -s -o /dev/null --limit-rate 20k --max-time 10 "${url}100000")
 wait $tester || { fail "the self test ended with an error"; cat "$out/selftest.log"; }
 python3 - "$out/measured.json" "$got" <<'END' && pass "a download is counted" || fail "a download is counted"
 import json, sys
